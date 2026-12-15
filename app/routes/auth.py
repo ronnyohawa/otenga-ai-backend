@@ -1,0 +1,86 @@
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import User
+from app.security import CurrentUser, create_access_token, hash_password, verify_password
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+DB = Annotated[Session, Depends(get_db)]
+
+
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def strong_enough(cls, v: str) -> str:
+        if not any(c.isalpha() for c in v) or not any(c.isdigit() for c in v):
+            raise ValueError("Password must contain at least one letter and one number")
+        return v
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    email: EmailStr
+    full_name: str
+    created_at: datetime
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserOut
+
+
+def _auth_response(user: User) -> AuthResponse:
+    token, expires_in = create_access_token(user.id)
+    return AuthResponse(access_token=token, expires_in=expires_in, user=UserOut.model_validate(user))
+
+
+@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+def register(body: RegisterRequest, db: DB) -> AuthResponse:
+    """Create an account and return an access token."""
+    email = body.email.lower()
+    if db.scalar(select(User.id).where(User.email == email)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
+
+    user = User(email=email, full_name=body.full_name.strip(), password_hash=hash_password(body.password))
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:  # two sign-ups with the same email at once
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
+    return _auth_response(user)
+
+
+@router.post("/login", response_model=AuthResponse)
+def login(body: LoginRequest, db: DB) -> AuthResponse:
+    """Log in with email and password and return an access token."""
+    user = db.scalar(select(User).where(User.email == body.email.lower()))
+    if not verify_password(body.password, user.password_hash if user else None) or not user.is_active:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
+    return _auth_response(user)
+
+
+@router.get("/me", response_model=UserOut)
+def me(user: CurrentUser) -> User:
+    """Return the logged-in user."""
+    return user

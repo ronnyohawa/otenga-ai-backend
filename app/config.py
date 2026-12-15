@@ -1,7 +1,10 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_JWT_SECRET = "dev-only-insecure-secret-change-me-0123456789"
 
 
 class Settings(BaseSettings):
@@ -11,11 +14,26 @@ class Settings(BaseSettings):
     environment: Literal["development", "production", "test"] = "development"
     cors_origins: str = "http://localhost:3000"
 
+    # Database (SQLite by default; use postgresql+psycopg://... in production)
+    database_url: str = "sqlite:///./otenga.db"
+
+    # Auth
+    jwt_secret: str = DEV_JWT_SECRET
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60 * 24  # 1 day
+
+    # Claude
     claude_model: str = "claude-opus-5-5"
     claude_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     claude_max_tokens: int = 16000
 
-    otenga_api_key: str | None = None
+    @model_validator(mode="after")
+    def _require_real_secret_in_production(self) -> "Settings":
+        if self.environment == "production" and (
+            self.jwt_secret == DEV_JWT_SECRET or len(self.jwt_secret) < 32
+        ):
+            raise ValueError("Set JWT_SECRET to a random string of 32+ characters in production")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

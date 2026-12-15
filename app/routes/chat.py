@@ -8,10 +8,10 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.claude import chat_params, client
-from app.security import require_api_key
+from app.security import get_current_user
 
 log = logging.getLogger("otenga.chat")
-router = APIRouter(prefix="/api/chat", tags=["chat"], dependencies=[Depends(require_api_key)])
+router = APIRouter(prefix="/api/chat", tags=["chat"], dependencies=[Depends(get_current_user)])
 
 
 class Message(BaseModel):
