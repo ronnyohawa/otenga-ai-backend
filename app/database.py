@@ -8,7 +8,10 @@ from app.config import get_settings
 _url = get_settings().database_url
 engine = create_engine(
     _url,
-    connect_args={"check_same_thread": False} if _url.startswith("sqlite") else {},
+    # Postgres returns timestamps in the session time zone; keep it UTC like the rest of the app.
+    connect_args={"check_same_thread": False} if _url.startswith("sqlite") else {"options": "-c timezone=UTC"},
+    # Hosted Postgres closes idle connections; check each one before use.
+    pool_pre_ping=not _url.startswith("sqlite"),
 )
 if _url.startswith("sqlite"):
     from sqlalchemy import event

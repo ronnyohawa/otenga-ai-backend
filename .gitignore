@@ -30,3 +30,4 @@ storage/
 
 # The frontend uses bun.lock (Lovable); npm installs locally create this
 frontend/package-lock.json
+demo-video/
