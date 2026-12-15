@@ -10,6 +10,15 @@ engine = create_engine(
     _url,
     connect_args={"check_same_thread": False} if _url.startswith("sqlite") else {},
 )
+if _url.startswith("sqlite"):
+    from sqlalchemy import event
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_foreign_keys(dbapi_conn, _record) -> None:
+        # SQLite ignores foreign keys (and ON DELETE CASCADE) unless this is switched on per connection
+        dbapi_conn.execute("PRAGMA foreign_keys=ON")
+
+
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

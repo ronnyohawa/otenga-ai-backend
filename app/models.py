@@ -56,6 +56,8 @@ class Farm(Base):
     files: Mapped[list["FarmFile"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
     devices: Mapped[list["Device"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
     analyses: Mapped[list["Analysis"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
+    outbreak_reports: Mapped[list["OutbreakReport"]] = relationship(cascade="all, delete-orphan")
+    alerts: Mapped[list["FarmAlert"]] = relationship(cascade="all, delete-orphan")
 
 
 class Crop(Base):

@@ -128,3 +128,23 @@ def test_sensor_device_ingest(client, auth_headers, farm):
     assert client.post("/api/ingest/readings", headers={"X-Device-Key": key[:12] + "x" * 30}, json=bad).status_code == 401
     client.delete(f"/api/farms/{farm['id']}/devices/{dev_id}", headers=auth_headers)
     assert client.post("/api/ingest/readings", headers={"X-Device-Key": key}, json=bad).status_code == 401
+
+
+def test_deleting_farm_removes_everything(client, auth_headers, farm):
+    from sqlalchemy import func, select
+
+    from app.database import SessionLocal
+    from app.models import FarmAlert, OutbreakReport
+
+    fid = farm["id"]
+    client.post(f"/api/farms/{fid}/outbreaks", headers=auth_headers, json={"crop": "maize", "problem": "Fall armyworm"})
+    with SessionLocal() as db:
+        db.add(FarmAlert(farm_id=fid, user_id=db.scalars(select(OutbreakReport.user_id)).first(), kind="heat",
+                         key="heat:x", severity="medium", title="t", message="m"))
+        db.commit()
+    assert client.delete(f"/api/farms/{fid}", headers=auth_headers).status_code == 204
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(OutbreakReport)) == 0
+        assert db.scalar(select(func.count()).select_from(FarmAlert)) == 0
+    near = client.get("/api/outbreaks/nearby", headers=auth_headers, params={"lat": 1.02, "lon": 35.0}).json()
+    assert near["reports"] == []
