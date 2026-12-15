@@ -30,6 +30,13 @@ Interactive API docs: http://localhost:8000/docs
 | GET | `/api/climate/history` | Daily climate history since 1981 | ✅ |
 | GET | `/api/satellite/layers` | Satellite layers + map tile URLs | ✅ |
 | GET | `/api/satellite/image` | Satellite image of an area (JPEG/PNG) | ✅ |
+| GET | `/api/soil` | Soil properties + live soil moisture | ✅ |
+| * | `/api/farms/...` | Farms, crops, soil tests, readings (manual/CSV), file uploads, sensor devices | ✅ |
+| POST | `/api/ingest/readings` | Sensors send readings (header `X-Device-Key`) | device key |
+| * | `/api/farms/{id}/analyses` | AI farm analysis (runs in background; poll for the result) | ✅ |
+| GET | `/api/ai/status` | Whether the AI analysis model is ready | ✅ |
+
+The full list with request/response examples is in the API reference doc and at `/docs`.
 
 ✅ = send `Authorization: Bearer <access_token>`.
 
@@ -65,8 +72,20 @@ All free, no API key needed:
 | Live weather, forecast, air quality | [Open-Meteo](https://open-meteo.com) | CC BY 4.0; free tier is **non-commercial only** (<10,000 calls/day). Set `OPEN_METEO_API_KEY` to use the paid API. |
 | Historical climate (1981→) | [NASA POWER](https://power.larc.nasa.gov) | Open data; attribution requested |
 | Satellite imagery | [NASA GIBS](https://earthdata.nasa.gov/gibs) | Open data; attribution requested |
+| Soil properties (250 m maps) | [ISRIC SoilGrids](https://soilgrids.org) via its WCS map service | CC BY 4.0 |
 
 Responses are cached in memory (weather 10–30 min, history 24 h, imagery 6 h) to stay within provider limits.
+
+### AI farm analysis
+
+`POST /api/farms/{id}/analyses` gathers weather, forecast, 90-day climate, soil maps and tests,
+modelled soil moisture, sensor readings, satellite images (true colour, NDVI, land temperature, with the
+farm marked) and the farmer's latest photos, and asks a vision model for a structured report. The images
+are saved and returned with the report.
+
+The model is set by `ANALYSIS_PROVIDER`:
+- `claude` (default): Claude via `ANTHROPIC_API_KEY`.
+- `ollama`: a self-hosted open model such as Qwen3-VL served by [Ollama](https://ollama.com), e.g. on a GPU server.
 
 ### Chat
 
@@ -98,6 +117,11 @@ app/
   routes/climate.py    Weather, forecast, air quality, history
   routes/satellite.py  Satellite layers and images
   services/       Clients for Open-Meteo, NASA POWER, NASA GIBS
+  routes/farms.py      Farms, crops, soil tests
+  routes/farm_data.py  Readings, CSV import, uploads, sensor devices + ingest
+  routes/soil.py       Soil data
+  routes/analyses.py   AI farm analysis
+  ai/             Analysis: data gathering, imagery, model providers, report schema
   http.py         Shared HTTP client, cache, upstream errors
 tests/            pytest tests
 ```

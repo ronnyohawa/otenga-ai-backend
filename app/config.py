@@ -35,8 +35,9 @@ class Settings(BaseSettings):
     storage_dir: str = "./storage"
     max_upload_mb: int = 10
 
-    # AI farm analysis: "ollama" runs an open model (default Qwen3-VL); "claude" uses Anthropic
-    analysis_provider: Literal["ollama", "claude"] = "ollama"
+    # AI farm analysis: "claude" (default, uses ANTHROPIC_API_KEY) or "ollama" for a
+    # self-hosted open model such as Qwen3-VL on a GPU server
+    analysis_provider: Literal["claude", "ollama"] = "claude"
     ollama_base_url: str = "http://localhost:11434"
     analysis_model: str = "qwen3-vl:4b"
     analysis_timeout_s: int = 600

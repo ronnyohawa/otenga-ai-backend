@@ -157,3 +157,42 @@ def test_soil_properties_from_map_tiles(client, auth_headers):
 ])
 def test_texture_class(clay, sand, silt, expected):
     assert soil.texture_class(clay, sand, silt) == expected
+
+
+def test_claude_provider(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    import app.claude as claude_mod
+
+    sent = {}
+
+    async def parse(**kwargs):
+        sent.update(kwargs)
+        return SimpleNamespace(stop_reason="end_turn", parsed_output=FarmReport.model_validate(REPORT))
+
+    fake = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(parse=parse)))
+    monkeypatch.setattr(claude_mod, "client", fake)
+    monkeypatch.setattr(claude_mod, "is_configured", lambda: True)
+    report = asyncio.run(providers._claude("sys", "the prompt", [b"img1", b"img2"]))
+    assert report.headline.startswith("Soil is drying")
+    assert sent["model"] == "claude-opus-5-5" and sent["output_format"] is FarmReport
+    content = sent["messages"][0]["content"]
+    assert [c["type"] for c in content] == ["image", "image", "text"]
+    assert content[0]["source"]["media_type"] == "image/jpeg"
+
+
+def test_claude_provider_without_key(monkeypatch):
+    import asyncio
+
+    import app.claude as claude_mod
+
+    monkeypatch.setattr(claude_mod, "is_configured", lambda: False)
+    with pytest.raises(providers.AnalysisModelError, match="ANTHROPIC_API_KEY"):
+        asyncio.run(providers._claude("s", "p", []))
+
+
+def test_default_provider_is_claude():
+    from app.config import get_settings
+
+    assert get_settings().analysis_provider == "claude"

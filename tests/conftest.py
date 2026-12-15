@@ -6,7 +6,6 @@ _db_dir = tempfile.mkdtemp()
 os.environ["DATABASE_URL"] = f"sqlite:///{_db_dir}/test.db"
 os.environ["ENVIRONMENT"] = "test"
 os.environ["STORAGE_DIR"] = f"{_db_dir}/storage"
-os.environ["ANALYSIS_PROVIDER"] = "ollama"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
