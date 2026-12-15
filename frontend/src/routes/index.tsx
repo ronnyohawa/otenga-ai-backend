@@ -15,6 +15,7 @@ import { LogoMark } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/i18n/LanguageContext";
 import type { TranslationKey } from "@/i18n/translate";
+import { FIELD_VIEW_URL } from "@/lib/links";
 
 // The home route ships no og:image, so serve-time hosting can inject the
 // project's social preview (explicit og:image or latest screenshot).
@@ -86,10 +87,10 @@ function Index() {
                 </Link>
               </Button>
               <Button asChild size="xl" variant="outline">
-                <Link to="/drone">
+                <a href={FIELD_VIEW_URL} target="_blank" rel="noopener noreferrer">
                   <LayoutGrid aria-hidden="true" />
                   {t("landing.ctaDrone")}
-                </Link>
+                </a>
               </Button>
               <Button asChild size="xl" variant="outline">
                 <Link to="/farms">

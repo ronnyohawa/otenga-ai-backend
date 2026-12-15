@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { LANGUAGES, isLanguage } from "@/i18n/translate";
 import { useAuth } from "@/lib/auth";
+import { FIELD_VIEW_URL } from "@/lib/links";
 
 import { Logo } from "./Logo";
 
@@ -13,8 +14,10 @@ const NAV = [
   { to: "/", labelKey: "nav.home", icon: Home },
   { to: "/diagnose", labelKey: "nav.diagnose", icon: ScanLine },
   { to: "/farms", labelKey: "nav.farms", icon: Sprout },
-  { to: "/drone", labelKey: "nav.drone", icon: LayoutGrid },
 ] as const;
+
+// Field view is the separate drone site; it opens in a new tab so the app stays open.
+const FIELD_VIEW = { href: FIELD_VIEW_URL, labelKey: "nav.drone", icon: LayoutGrid } as const;
 
 // Desktop menu and footer only.
 const MORE = [
@@ -52,7 +55,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const accountItem = user
     ? ({ to: "/account", labelKey: "nav.account", icon: UserRound } as const)
     : ({ to: "/login", labelKey: "nav.signIn", icon: LogIn } as const);
-  const bottom = [...NAV, accountItem];
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -65,11 +67,29 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Logo />
           </Link>
           <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
-            {[...NAV, ...MORE, accountItem].map(({ to, labelKey }) => (
+            {NAV.map(({ to, labelKey }) => (
               <Link
                 key={to}
                 to={to}
                 activeOptions={{ exact: to === "/" }}
+                className="rounded-lg px-3 py-2 text-base font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-hidden"
+                activeProps={{ className: "bg-secondary text-secondary-foreground" }}
+              >
+                {t(labelKey)}
+              </Link>
+            ))}
+            <a
+              href={FIELD_VIEW.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg px-3 py-2 text-base font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-hidden"
+            >
+              {t(FIELD_VIEW.labelKey)}
+            </a>
+            {[...MORE, accountItem].map(({ to, labelKey }) => (
+              <Link
+                key={to}
+                to={to}
                 className="rounded-lg px-3 py-2 text-base font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-hidden"
                 activeProps={{ className: "bg-secondary text-secondary-foreground" }}
               >
@@ -105,7 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-card/95 backdrop-blur-md md:hidden"
       >
-        {bottom.map(({ to, labelKey, icon: Icon }) => (
+        {NAV.map(({ to, labelKey, icon: Icon }) => (
           <Link
             key={to}
             to={to}
@@ -117,6 +137,23 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="max-w-full truncate">{t(labelKey)}</span>
           </Link>
         ))}
+        <a
+          href={FIELD_VIEW.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 px-1 text-[0.7rem] leading-tight font-medium text-muted-foreground focus-visible:bg-accent focus-visible:outline-hidden"
+        >
+          <FIELD_VIEW.icon className="size-6" aria-hidden="true" />
+          <span className="max-w-full truncate">{t(FIELD_VIEW.labelKey)}</span>
+        </a>
+        <Link
+          to={accountItem.to}
+          className="flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 px-1 text-[0.7rem] leading-tight font-medium text-muted-foreground focus-visible:bg-accent focus-visible:outline-hidden"
+          activeProps={{ className: "text-primary font-bold" }}
+        >
+          <accountItem.icon className="size-6" aria-hidden="true" />
+          <span className="max-w-full truncate">{t(accountItem.labelKey)}</span>
+        </Link>
       </nav>
     </div>
   );

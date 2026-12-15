@@ -1,4 +1,4 @@
-// The pitch-demo screens (Diagnose, Field view, weather strip) call these functions.
+// The pitch-demo screens (Diagnose, weather strip) call these functions.
 // Each returns { data, demo }: live answers from the Otenga backend when possible, otherwise
 // mock data, so the demo never breaks. `demo: true` tells the page to show the badge.
 //
@@ -6,7 +6,6 @@
 // - getWeather   -> GET /api/climate/forecast (needs a login)
 // - diagnoseCrop -> upload the photo to the farm, run the farm AI analysis, map the report
 //                   (needs a login and a farm)
-// - analyseDroneImage -> demo only for now (the backend has no field-image endpoint yet)
 import type { Language } from "@/i18n/translate";
 
 import { getApiBaseUrl } from "./apiBase";
@@ -19,13 +18,12 @@ import {
   type ReportStatus,
 } from "./backend";
 import { CROPS, type CropId } from "./crops";
-import { mockDiagnose, mockDrone, mockWeather } from "./mockData";
+import { mockDiagnose, mockWeather } from "./mockData";
 
 export { getApiBaseUrl };
 
 export type Level = "low" | "medium" | "high";
 export type Severity = "none" | Level;
-export type ZoneStatus = "healthy" | "watch" | "problem";
 
 export interface WeatherDay {
   date: string; // YYYY-MM-DD
@@ -55,27 +53,6 @@ export interface DiagnoseResponse {
   /** Set for live answers: the full farm analysis this diagnosis came from. */
   farm_id?: string;
   analysis_id?: string;
-}
-
-export interface DroneZone {
-  zone: string;
-  score: number;
-  status: ZoneStatus;
-}
-
-export interface ZoneAdvice {
-  zone: string;
-  advice: string;
-}
-
-export interface DroneResponse {
-  heatmap_png_base64: string;
-  field_score: number; // 0-100, higher is healthier
-  zones: DroneZone[];
-  summary: string;
-  zone_advice: ZoneAdvice[];
-  farmer_message: string;
-  weather: Weather;
 }
 
 export interface AnalyseInput {
@@ -227,11 +204,4 @@ export async function diagnoseCrop(input: AnalyseInput): Promise<ApiResult<Diagn
   }
   await mockDelay();
   return { data: mockDiagnose(input), demo: true };
-}
-
-// ---------- Field view (demo only) ----------
-
-export async function analyseDroneImage(input: AnalyseInput): Promise<ApiResult<DroneResponse>> {
-  await mockDelay();
-  return { data: mockDrone(input), demo: true };
 }

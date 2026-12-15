@@ -3,9 +3,8 @@
 // purpose: Dholuo wording must come from a native speaker, never be invented.
 import { translate, type Language } from "@/i18n/translate";
 
-import type { AnalyseInput, DiagnoseResponse, DroneResponse, DroneZone, Weather } from "./api";
+import type { AnalyseInput, DiagnoseResponse, Weather } from "./api";
 import { nearestCounty } from "./counties";
-import { renderHeatmapBase64 } from "./heatmap";
 import { longDayKey, toIsoDay } from "./weather";
 
 type TextLanguage = "en" | "sw";
@@ -110,69 +109,6 @@ export function mockDiagnose(input: AnalyseInput, today: Date = new Date()): Dia
     action: problem.action[lang],
     best_day_to_act: bestDay[lang],
     weather_reasoning: reasoning[lang],
-    farmer_message: message[lang],
-    weather,
-  };
-}
-
-const MOCK_ZONES: DroneZone[] = [
-  { zone: "north-west", score: 86, status: "healthy" },
-  { zone: "north", score: 78, status: "healthy" },
-  { zone: "north-east", score: 52, status: "watch" },
-  { zone: "west", score: 81, status: "healthy" },
-  { zone: "centre", score: 64, status: "watch" },
-  { zone: "east", score: 34, status: "problem" },
-  { zone: "south-west", score: 88, status: "healthy" },
-  { zone: "south", score: 71, status: "healthy" },
-  { zone: "south-east", score: 41, status: "problem" },
-];
-
-const ZONE_ADVICE: Record<string, Text> = {
-  "north-east": {
-    en: "Leaves are starting to yellow. Check for pests under the leaves this week.",
-    sw: "Majani yanaanza kuwa ya njano. Kagua wadudu chini ya majani wiki hii.",
-  },
-  centre: {
-    en: "Growth is uneven. Check for standing water after the coming rain.",
-    sw: "Ukuaji hauko sawa. Angalia kama maji yanatuama baada ya mvua inayokuja.",
-  },
-  east: {
-    en: "Strong stress along the eastern edge. Send close-up photos of the leaves before spraying.",
-    sw: "Zao limedhoofika sana upande wa mashariki. Tuma picha za karibu za majani kabla ya kunyunyizia dawa.",
-  },
-  "south-east": {
-    en: "Plants are thin and pale. This may be pest damage or poor soil; inspect it on foot.",
-    sw: "Mimea ni dhaifu na imefifia. Huenda ni wadudu au udongo duni; kagua kwa miguu.",
-  },
-};
-
-export function mockDrone(input: AnalyseInput, today: Date = new Date()): DroneResponse {
-  const lang = textLanguage(input.language);
-  const weather = mockWeather(input.lat, input.lon, today);
-  const bestDate = weather.days[BEST_DAY_INDEX]?.date ?? toIsoDay(today);
-  const dayName = translate(lang, longDayKey(bestDate));
-  const fieldScore = Math.round(
-    MOCK_ZONES.reduce((sum, zone) => sum + zone.score, 0) / MOCK_ZONES.length,
-  );
-
-  const summary: Text = {
-    en: `Most of the field is healthy, but the eastern side is under stress. Two zones need attention and two should be watched. Plan any spraying for ${dayName}, after the rain.`,
-    sw: `Sehemu kubwa ya shamba ina afya, lakini upande wa mashariki umedhoofika. Kanda mbili zinahitaji uangalizi na mbili zifuatiliwe. Panga kunyunyizia dawa ${dayName}, baada ya mvua.`,
-  };
-  const message: Text = {
-    en: `Otenga AI: The eastern side of the field needs attention. Please check the east and south-east corners and send close-up photos. Do not spray before ${dayName}; rain is coming.`,
-    sw: `Otenga AI: Upande wa mashariki wa shamba unahitaji uangalizi. Tafadhali kagua pembe za mashariki na kusini-mashariki na utume picha za karibu. Usinyunyizie dawa kabla ya ${dayName}; mvua inakuja.`,
-  };
-
-  return {
-    heatmap_png_base64: renderHeatmapBase64(MOCK_ZONES.map((zone) => zone.score)),
-    field_score: fieldScore,
-    zones: MOCK_ZONES,
-    summary: summary[lang],
-    zone_advice: Object.entries(ZONE_ADVICE).map(([zone, advice]) => ({
-      zone,
-      advice: advice[lang],
-    })),
     farmer_message: message[lang],
     weather,
   };

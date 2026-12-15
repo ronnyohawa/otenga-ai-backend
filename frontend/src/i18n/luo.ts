@@ -105,30 +105,6 @@ export const luo: Record<TranslationKey, string> = {
     "Otenga could not see the leaf clearly. Move closer to the leaf, use daylight, and hold the phone steady.", // TODO: translate to Dholuo
   "diagnose.takeAnother": "Take another photo", // TODO: translate to Dholuo
   "diagnose.checkAnother": "Check another crop", // TODO: translate to Dholuo
-  "drone.title": "Field health from above", // TODO: translate to Dholuo
-  "drone.intro":
-    "Upload a drone image of a field to see where the crop is healthy and where it needs attention.", // TODO: translate to Dholuo
-  "drone.photoTitle": "Upload a drone image", // TODO: translate to Dholuo
-  "drone.photoTip": "Use an image taken from straight above the field.", // TODO: translate to Dholuo
-  "drone.choose": "Choose an image", // TODO: translate to Dholuo
-  "drone.photoAlt": "Drone image of the field", // TODO: translate to Dholuo
-  "drone.analyse": "Analyse the field", // TODO: translate to Dholuo
-  "drone.missing": "Add an image, pick the crop and choose the location first.", // TODO: translate to Dholuo
-  "drone.loading": "Otenga is flying over your field...", // TODO: translate to Dholuo
-  "drone.original": "Original", // TODO: translate to Dholuo
-  "drone.heatmap": "Health heatmap", // TODO: translate to Dholuo
-  "drone.heatmapAlt": "Crop health heatmap of the field", // TODO: translate to Dholuo
-  "drone.zonesTitle": "Field zones", // TODO: translate to Dholuo
-  "drone.zonesHint": "Tap a zone to see its health score.", // TODO: translate to Dholuo
-  "drone.zoneLabel": "{zone}: {status}, score {score}", // TODO: translate to Dholuo
-  "drone.fieldScore": "Field health score", // TODO: translate to Dholuo
-  "drone.summary": "Field summary", // TODO: translate to Dholuo
-  "drone.flagged": "Flagged zones", // TODO: translate to Dholuo
-  "drone.noFlagged": "No zones need attention right now.", // TODO: translate to Dholuo
-  "drone.askFarmers": "Ask farmers to send close-up photos of flagged zones", // TODO: translate to Dholuo
-  "drone.askMessage":
-    "Otenga AI found possible problems in these parts of the field: {zones}. Please send a close-up photo of the leaves there.", // TODO: translate to Dholuo
-  "drone.checkAnother": "Check another field", // TODO: translate to Dholuo
   "status.healthy": "Healthy", // TODO: translate to Dholuo
   "status.watch": "Watch", // TODO: translate to Dholuo
   "status.problem": "Problem", // TODO: translate to Dholuo
