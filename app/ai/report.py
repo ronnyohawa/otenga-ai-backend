@@ -38,3 +38,11 @@ class FarmReport(BaseModel):
     actions: list[ReportAction]
     risks: list[ReportRisk]
     data_gaps: list[str] = Field(description="Missing data that would make this analysis better")
+    sms_text: str = Field(
+        default="",
+        description=(
+            "The report as a text message for the farmer's phone: at most 300 characters, plain text, "
+            "no emoji, no bullet symbols. Lead with the most urgent action and its timing, then the key "
+            "reason with one number. Write in the same language as the rest of the report."
+        ),
+    )

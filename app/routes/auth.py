@@ -15,10 +15,24 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 DB = Annotated[Session, Depends(get_db)]
 
 
+def _phone(v: str | None) -> str | None:
+    from app.services.sms import normalize_phone
+
+    if v is None or not v.strip():
+        return None
+    return normalize_phone(v)
+
+
 class RegisterRequest(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=200)
     password: str = Field(min_length=8, max_length=128)
+    phone_number: str | None = Field(default=None, description="For SMS, e.g. +254712345678 or 0712345678")
+
+    @field_validator("phone_number")
+    @classmethod
+    def check_phone(cls, v: str | None) -> str | None:
+        return _phone(v)
 
     @field_validator("password")
     @classmethod
@@ -39,6 +53,8 @@ class UserOut(BaseModel):
     id: str
     email: EmailStr
     full_name: str
+    phone_number: str | None = None
+    sms_enabled: bool = True
     created_at: datetime
 
     @field_serializer("created_at")
@@ -68,7 +84,8 @@ def register(body: RegisterRequest, db: DB) -> AuthResponse:
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
 
-    user = User(email=email, full_name=body.full_name.strip(), password_hash=hash_password(body.password))
+    user = User(email=email, full_name=body.full_name.strip(), password_hash=hash_password(body.password),
+                phone_number=body.phone_number, sms_enabled=True)
     db.add(user)
     try:
         db.commit()
@@ -90,4 +107,29 @@ def login(body: LoginRequest, db: DB) -> AuthResponse:
 @router.get("/me", response_model=UserOut)
 def me(user: CurrentUser) -> User:
     """Return the logged-in user."""
+    return user
+
+
+class UpdateMeRequest(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=200)
+    phone_number: str | None = Field(default=None, description="Send null or \"\" to remove it")
+    sms_enabled: bool | None = Field(default=None, description="Receive analysis results by SMS")
+
+    @field_validator("phone_number")
+    @classmethod
+    def check_phone(cls, v: str | None) -> str | None:
+        return _phone(v)
+
+
+@router.patch("/me", response_model=UserOut)
+def update_me(body: UpdateMeRequest, user: CurrentUser, db: DB) -> User:
+    """Update the logged-in user's name, phone number or SMS preference."""
+    changes = body.model_dump(exclude_unset=True)
+    if "full_name" in changes and changes["full_name"] is None:
+        raise HTTPException(422, "full_name cannot be null")
+    if changes.get("sms_enabled") is None:
+        changes.pop("sms_enabled", None)
+    for key, value in changes.items():
+        setattr(user, key, value.strip() if key == "full_name" else value)
+    db.commit()
     return user

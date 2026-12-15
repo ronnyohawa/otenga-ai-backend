@@ -29,3 +29,32 @@ def init_db() -> None:
     from app import models  # noqa: F401  (register models)
 
     Base.metadata.create_all(bind=engine)
+    _add_missing_columns()
+
+
+def _add_missing_columns() -> None:
+    """Add new columns to tables that already exist (create_all only creates new tables).
+
+    Only handles columns that are nullable or have a server default, which is all this
+    app adds. Move to Alembic migrations before production.
+    """
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            existing = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in existing:
+                    continue
+                if not col.nullable and col.server_default is None:
+                    raise RuntimeError(f"Cannot add required column {table.name}.{col.name} automatically")
+                ddl = col.type.compile(dialect=engine.dialect)
+                default = ""
+                if col.server_default is not None:
+                    arg = col.server_default.arg
+                    sql = arg if isinstance(arg, str) else str(arg.compile(dialect=engine.dialect))
+                    default = f" DEFAULT {sql}"
+                conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}{default}'))

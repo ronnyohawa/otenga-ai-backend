@@ -9,11 +9,12 @@ from sqlalchemy import select
 
 from app.ai.runner import run_analysis
 from app.config import get_settings
-from app.models import Analysis
+from app.models import Analysis, SmsMessage
 from app.routes.deps import DB, OwnedFarm
 from app.routes.farms import _utc
 from app.security import get_current_user
-from app.services import storage
+from app.services import sms, storage
+from app.services.analysis_sms import send_for_analysis
 
 router = APIRouter(prefix="/api/farms", tags=["analysis"])
 ai_router = APIRouter(prefix="/api/ai", tags=["analysis"], dependencies=[Depends(get_current_user)])
@@ -55,6 +56,14 @@ def _out(a: Analysis, embed: bool = False, full: bool = True) -> dict[str, Any]:
             except OSError:
                 item["data_url"] = None
         images.append(item)
+    from sqlalchemy.orm import object_session
+
+    db = object_session(a)
+    last = db.scalars(select(SmsMessage).where(SmsMessage.analysis_id == a.id)
+                      .order_by(SmsMessage.created_at.desc()).limit(1)).first() if db else None
+    out["sms"] = None if last is None else {
+        "id": last.id, "to": last.to, "status": last.status, "error": last.error, "sent_at": _utc(last.created_at),
+    }
     out["report"] = a.report
     out["images"] = images
     out["data_gaps"] = (a.inputs or {}).get("data_gaps", [])
@@ -122,6 +131,36 @@ def delete_analysis(analysis_id: str, farm: OwnedFarm, db: DB) -> Response:
     db.delete(a)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+class SendSmsIn(BaseModel):
+    phone_number: str | None = Field(default=None, description="Send to this number instead of the account's")
+
+
+@router.post("/{farm_id}/analyses/{analysis_id}/sms")
+async def send_analysis_sms(analysis_id: str, body: SendSmsIn, farm: OwnedFarm, db: DB) -> dict[str, Any]:
+    """Text this analysis to the farmer (or another number). Can be used to resend."""
+    a = _owned_analysis(db, analysis_id, farm.id)
+    if a.status != "completed":
+        raise HTTPException(409, "The analysis has not finished yet")
+    if not sms.is_configured():
+        raise HTTPException(503, "SMS is not configured on the server")
+    to = None
+    if body.phone_number:
+        try:
+            to = sms.normalize_phone(body.phone_number)
+        except ValueError as err:
+            raise HTTPException(422, str(err))
+    try:
+        msg = await send_for_analysis(db, a, to)
+    except sms.SmsError as err:
+        raise HTTPException(422, str(err))
+    from app.routes.sms import SmsOut
+
+    result = SmsOut.model_validate(msg).model_dump(mode="json")
+    if msg.status == "failed":
+        raise HTTPException(502, {"message": "The SMS could not be sent", "sms": result})
+    return result
 
 
 @ai_router.get("/status")

@@ -45,6 +45,24 @@ def build_prompt(facts: dict, images: list[context.FarmImage], gaps: list[str], 
     return "\n".join(lines)
 
 
+async def _maybe_text_farmer(db, analysis: Analysis, farm: Farm) -> None:
+    """Send the result by SMS if the farmer has a phone number and SMS on. Never fails the analysis."""
+    from app.config import get_settings
+    from app.models import User
+    from app.services import sms
+    from app.services.analysis_sms import send_for_analysis
+
+    owner = db.get(User, farm.owner_id)
+    if not (get_settings().sms_send_analysis and sms.is_configured() and owner.phone_number and owner.sms_enabled):
+        return
+    try:
+        msg = await send_for_analysis(db, analysis, None)
+        log.info("Analysis %s SMS to %s: %s", analysis.id, msg.to, msg.status)
+    except Exception:
+        db.rollback()
+        log.exception("Could not send SMS for analysis %s", analysis.id)
+
+
 async def run_analysis(analysis_id: str) -> None:
     db = SessionLocal()
     analysis = None
@@ -79,6 +97,9 @@ async def run_analysis(analysis_id: str) -> None:
         analysis.report = report.model_dump()
         analysis.provider, analysis.model = provider, model
         analysis.status = "completed"
+        analysis.completed_at = datetime.now(timezone.utc)
+        db.commit()
+        await _maybe_text_farmer(db, analysis, farm)
     except AnalysisModelError as err:
         log.warning("Analysis %s failed: %s", analysis_id, err)
         db.rollback()
@@ -90,7 +111,7 @@ async def run_analysis(analysis_id: str) -> None:
         if analysis is not None:
             analysis.status, analysis.error = "failed", f"Unexpected error: {err}"
     finally:
-        if analysis is not None:
+        if analysis is not None and analysis.completed_at is None:
             analysis.completed_at = datetime.now(timezone.utc)
             db.commit()
         db.close()

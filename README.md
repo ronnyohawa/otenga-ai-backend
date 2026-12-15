@@ -35,6 +35,8 @@ Interactive API docs: http://localhost:8000/docs
 | POST | `/api/ingest/readings` | Sensors send readings (header `X-Device-Key`) | device key |
 | * | `/api/farms/{id}/analyses` | AI farm analysis (runs in background; poll for the result) | ✅ |
 | GET | `/api/ai/status` | Whether the AI analysis model is ready | ✅ |
+| POST | `/api/farms/{id}/analyses/{id}/sms` | Text an analysis to the farmer (or resend) | ✅ |
+| GET | `/api/sms/messages`, `/api/sms/status` | SMS history; whether SMS is set up | ✅ |
 
 The full list with request/response examples is in the API reference doc and at `/docs`.
 
@@ -87,6 +89,14 @@ The model is set by `ANALYSIS_PROVIDER`:
 - `claude` (default): Claude via `ANTHROPIC_API_KEY`.
 - `ollama`: a self-hosted open model such as Qwen3-VL served by [Ollama](https://ollama.com), e.g. on a GPU server.
 
+### SMS (Africa's Talking)
+
+When an analysis finishes, the farmer gets a short SMS version of it (if their account has a
+`phone_number` and `sms_enabled`). Set `AT_USERNAME`, `AT_API_KEY` and optionally `AT_SENDER_ID` in `.env`;
+use `AT_USERNAME=sandbox` with a sandbox API key to test without sending real SMS (messages appear in the
+Africa's Talking simulator). Delivery reports: set the SMS callback URL in the Africa's Talking dashboard to
+`https://<server>/api/sms/delivery-reports?token=<SMS_CALLBACK_TOKEN>`.
+
 ### Chat
 
 Request body:
@@ -121,6 +131,8 @@ app/
   routes/farm_data.py  Readings, CSV import, uploads, sensor devices + ingest
   routes/soil.py       Soil data
   routes/analyses.py   AI farm analysis
+  routes/sms.py        SMS history, status, delivery reports
+  services/sms.py      Africa's Talking client, phone numbers, SMS text clean-up
   ai/             Analysis: data gathering, imagery, model providers, report schema
   http.py         Shared HTTP client, cache, upstream errors
 tests/            pytest tests

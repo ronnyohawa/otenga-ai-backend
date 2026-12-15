@@ -42,6 +42,14 @@ class Settings(BaseSettings):
     analysis_model: str = "qwen3-vl:4b"
     analysis_timeout_s: int = 600
 
+    # SMS via Africa's Talking (username "sandbox" uses the sandbox API)
+    at_username: str | None = None
+    at_api_key: str | None = None
+    at_sender_id: str | None = None  # approved alphanumeric sender ID or short code; blank = default
+    sms_default_country_code: str = "254"  # used to turn 0712... into +254712...
+    sms_send_analysis: bool = True  # text the farmer automatically when an analysis finishes
+    sms_callback_token: str | None = None  # secret in the delivery-report URL
+
     @model_validator(mode="after")
     def _require_real_secret_in_production(self) -> "Settings":
         if self.environment == "production" and (
