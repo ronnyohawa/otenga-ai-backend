@@ -11,9 +11,15 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AccountRouteImport } from './routes/account'
+import { Route as ChatRouteImport } from './routes/chat'
 import { Route as DiagnoseRouteImport } from './routes/diagnose'
 import { Route as DroneRouteImport } from './routes/drone'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as WhatsappRouteImport } from './routes/whatsapp'
+import { Route as FarmsIndexRouteImport } from './routes/farms.index'
+import { Route as FarmsFarmIdRouteImport } from './routes/farms.$farmId'
+import { Route as AnalysisFarmIdAnalysisIdRouteImport } from './routes/analysis.$farmId.$analysisId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -23,6 +29,16 @@ const IndexRoute = IndexRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatRoute = ChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DiagnoseRoute = DiagnoseRouteImport.update({
@@ -35,48 +51,127 @@ const DroneRoute = DroneRouteImport.update({
   path: '/drone',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WhatsappRoute = WhatsappRouteImport.update({
   id: '/whatsapp',
   path: '/whatsapp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FarmsIndexRoute = FarmsIndexRouteImport.update({
+  id: '/farms/',
+  path: '/farms/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FarmsFarmIdRoute = FarmsFarmIdRouteImport.update({
+  id: '/farms/$farmId',
+  path: '/farms/$farmId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnalysisFarmIdAnalysisIdRoute =
+  AnalysisFarmIdAnalysisIdRouteImport.update({
+    id: '/analysis/$farmId/$analysisId',
+    path: '/analysis/$farmId/$analysisId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/account': typeof AccountRoute
+  '/chat': typeof ChatRoute
   '/diagnose': typeof DiagnoseRoute
   '/drone': typeof DroneRoute
+  '/login': typeof LoginRoute
   '/whatsapp': typeof WhatsappRoute
+  '/farms/$farmId': typeof FarmsFarmIdRoute
+  '/farms/': typeof FarmsIndexRoute
+  '/analysis/$farmId/$analysisId': typeof AnalysisFarmIdAnalysisIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/account': typeof AccountRoute
+  '/chat': typeof ChatRoute
   '/diagnose': typeof DiagnoseRoute
   '/drone': typeof DroneRoute
+  '/login': typeof LoginRoute
   '/whatsapp': typeof WhatsappRoute
+  '/farms/$farmId': typeof FarmsFarmIdRoute
+  '/farms': typeof FarmsIndexRoute
+  '/analysis/$farmId/$analysisId': typeof AnalysisFarmIdAnalysisIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/account': typeof AccountRoute
+  '/chat': typeof ChatRoute
   '/diagnose': typeof DiagnoseRoute
   '/drone': typeof DroneRoute
+  '/login': typeof LoginRoute
   '/whatsapp': typeof WhatsappRoute
+  '/farms/$farmId': typeof FarmsFarmIdRoute
+  '/farms/': typeof FarmsIndexRoute
+  '/analysis/$farmId/$analysisId': typeof AnalysisFarmIdAnalysisIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/about' | '/diagnose' | '/drone' | '/whatsapp'
+  fullPaths:
+    | '/'
+    | '/about'
+    | '/account'
+    | '/chat'
+    | '/diagnose'
+    | '/drone'
+    | '/login'
+    | '/whatsapp'
+    | '/farms/$farmId'
+    | '/farms/'
+    | '/analysis/$farmId/$analysisId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/about' | '/diagnose' | '/drone' | '/whatsapp'
-  id: '__root__' | '/' | '/about' | '/diagnose' | '/drone' | '/whatsapp'
+  to:
+    | '/'
+    | '/about'
+    | '/account'
+    | '/chat'
+    | '/diagnose'
+    | '/drone'
+    | '/login'
+    | '/whatsapp'
+    | '/farms/$farmId'
+    | '/farms'
+    | '/analysis/$farmId/$analysisId'
+  id:
+    | '__root__'
+    | '/'
+    | '/about'
+    | '/account'
+    | '/chat'
+    | '/diagnose'
+    | '/drone'
+    | '/login'
+    | '/whatsapp'
+    | '/farms/$farmId'
+    | '/farms/'
+    | '/analysis/$farmId/$analysisId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AccountRoute: typeof AccountRoute
+  ChatRoute: typeof ChatRoute
   DiagnoseRoute: typeof DiagnoseRoute
   DroneRoute: typeof DroneRoute
+  LoginRoute: typeof LoginRoute
   WhatsappRoute: typeof WhatsappRoute
+  FarmsFarmIdRoute: typeof FarmsFarmIdRoute
+  FarmsIndexRoute: typeof FarmsIndexRoute
+  AnalysisFarmIdAnalysisIdRoute: typeof AnalysisFarmIdAnalysisIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -95,6 +190,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat': {
+      id: '/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof ChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/diagnose': {
       id: '/diagnose'
       path: '/diagnose'
@@ -109,11 +218,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DroneRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/whatsapp': {
       id: '/whatsapp'
       path: '/whatsapp'
       fullPath: '/whatsapp'
       preLoaderRoute: typeof WhatsappRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/farms/': {
+      id: '/farms/'
+      path: '/farms'
+      fullPath: '/farms/'
+      preLoaderRoute: typeof FarmsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/farms/$farmId': {
+      id: '/farms/$farmId'
+      path: '/farms/$farmId'
+      fullPath: '/farms/$farmId'
+      preLoaderRoute: typeof FarmsFarmIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/analysis/$farmId/$analysisId': {
+      id: '/analysis/$farmId/$analysisId'
+      path: '/analysis/$farmId/$analysisId'
+      fullPath: '/analysis/$farmId/$analysisId'
+      preLoaderRoute: typeof AnalysisFarmIdAnalysisIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -122,9 +259,15 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AccountRoute: AccountRoute,
+  ChatRoute: ChatRoute,
   DiagnoseRoute: DiagnoseRoute,
   DroneRoute: DroneRoute,
+  LoginRoute: LoginRoute,
   WhatsappRoute: WhatsappRoute,
+  FarmsFarmIdRoute: FarmsFarmIdRoute,
+  FarmsIndexRoute: FarmsIndexRoute,
+  AnalysisFarmIdAnalysisIdRoute: AnalysisFarmIdAnalysisIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

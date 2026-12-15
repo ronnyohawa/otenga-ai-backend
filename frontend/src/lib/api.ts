@@ -1,9 +1,27 @@
-// All calls to the Otenga backend (a separate Python FastAPI service) live here.
-// When VITE_API_URL is missing or a request fails, every function falls back to
-// mock data so the demo always works; `demo: true` tells the page to show the badge.
+// The pitch-demo screens (Diagnose, Field view, weather strip) call these functions.
+// Each returns { data, demo }: live answers from the Otenga backend when possible, otherwise
+// mock data, so the demo never breaks. `demo: true` tells the page to show the badge.
+//
+// Live mapping onto the backend (see src/lib/backend.ts for the full client):
+// - getWeather   -> GET /api/climate/forecast (needs a login)
+// - diagnoseCrop -> upload the photo to the farm, run the farm AI analysis, map the report
+//                   (needs a login and a farm)
+// - analyseDroneImage -> demo only for now (the backend has no field-image endpoint yet)
 import type { Language } from "@/i18n/translate";
 
+import { getApiBaseUrl } from "./apiBase";
+import {
+  api,
+  getToken,
+  waitForAnalysis,
+  type Analysis,
+  type Forecast,
+  type ReportStatus,
+} from "./backend";
+import { CROPS, type CropId } from "./crops";
 import { mockDiagnose, mockDrone, mockWeather } from "./mockData";
+
+export { getApiBaseUrl };
 
 export type Level = "low" | "medium" | "high";
 export type Severity = "none" | Level;
@@ -34,6 +52,9 @@ export interface DiagnoseResponse {
   weather_reasoning: string;
   farmer_message: string;
   weather: Weather;
+  /** Set for live answers: the full farm analysis this diagnosis came from. */
+  farm_id?: string;
+  analysis_id?: string;
 }
 
 export interface DroneZone {
@@ -63,6 +84,10 @@ export interface AnalyseInput {
   lat: number;
   lon: number;
   language: Language;
+  /** The signed-in farmer's farm to analyse. Without it, Diagnose runs in demo mode. */
+  farmId?: string;
+  /** Shown as the weather strip's place name. */
+  placeName?: string;
 }
 
 /** `demo` is true when the data is mock data rather than a live backend answer. */
@@ -73,95 +98,140 @@ export interface ApiResult<T> {
 
 const MOCK_DELAY_MS = import.meta.env["MODE"] === "test" ? 0 : 1800;
 
-export function getApiBaseUrl(): string | null {
-  const value: unknown = import.meta.env["VITE_API_URL"];
-  if (typeof value !== "string" || value.trim() === "") return null;
-  return value.trim().replace(/\/+$/, "");
-}
-
 function mockDelay(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS));
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+function canGoLive(): boolean {
+  return getApiBaseUrl() !== null && getToken() !== null;
 }
 
-function hasWeather(value: Record<string, unknown>): boolean {
-  const weather = value["weather"];
-  return isRecord(weather) && Array.isArray(weather["days"]);
+// ---------- Weather ----------
+
+/** The backend forecast in the weather strip's shape. */
+export function forecastToWeather(forecast: Forecast, placeName: string): Weather {
+  return {
+    location_name: placeName,
+    days: forecast.days.map((d) => ({
+      date: d.date,
+      rain_mm: Math.round((d.precipitation_mm ?? 0) * 10) / 10,
+      rain_chance: d.precipitation_probability_pct ?? 0,
+      temp_max: d.temp_max_c,
+      temp_min: d.temp_min_c,
+      wind_max_kmh: d.wind_speed_max_kmh,
+    })),
+  };
 }
 
-function isWeather(value: unknown): value is Weather {
-  return isRecord(value) && Array.isArray(value["days"]);
+async function liveWeather(lat: number, lon: number, placeName?: string): Promise<Weather> {
+  return forecastToWeather(
+    await api.forecast(lat, lon, 7),
+    placeName ?? `${lat.toFixed(2)}, ${lon.toFixed(2)}`,
+  );
 }
 
-function isDiagnoseResponse(value: unknown): value is DiagnoseResponse {
-  return isRecord(value) && typeof value["diagnosis"] === "string" && hasWeather(value);
-}
-
-function isDroneResponse(value: unknown): value is DroneResponse {
-  return isRecord(value) && Array.isArray(value["zones"]) && hasWeather(value);
-}
-
-async function requestJson(url: string, init?: RequestInit): Promise<unknown> {
-  const response = await fetch(url, init);
-  if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
-  return response.json();
-}
-
-function toFormData(input: AnalyseInput): FormData {
-  const form = new FormData();
-  form.append("image", input.image, "photo.jpg");
-  form.append("crop", input.crop);
-  form.append("lat", String(input.lat));
-  form.append("lon", String(input.lon));
-  form.append("language", input.language);
-  return form;
-}
-
-async function live<T>(
-  load: (baseUrl: string) => Promise<unknown>,
-  isValid: (value: unknown) => value is T,
-): Promise<T | null> {
-  const baseUrl = getApiBaseUrl();
-  if (!baseUrl) return null;
-  try {
-    const value = await load(baseUrl);
-    if (isValid(value)) return value;
-    console.warn("Otenga API returned an unexpected response; using demo data.");
-  } catch (error) {
-    console.warn("Otenga API request failed; using demo data.", error);
+export async function getWeather(
+  lat: number,
+  lon: number,
+  placeName?: string,
+): Promise<ApiResult<Weather>> {
+  if (canGoLive()) {
+    try {
+      return { data: await liveWeather(lat, lon, placeName), demo: false };
+    } catch (error) {
+      console.warn("Otenga forecast failed; using demo data.", error);
+    }
   }
-  return null;
+  return { data: mockWeather(lat, lon), demo: true };
+}
+
+// ---------- Diagnose (via the farm AI analysis) ----------
+
+const LANGUAGE_NAMES: Record<Language, string> = { sw: "Kiswahili", luo: "Dholuo", en: "English" };
+
+function cropName(crop: string): string {
+  const known = CROPS.find((c) => c.id === (crop as CropId));
+  return known && known.id !== "other"
+    ? known.id === "kale"
+      ? "kale (sukuma wiki)"
+      : known.id
+    : "crop";
+}
+
+export function diagnoseQuestion(crop: string, language: Language): string {
+  return (
+    `I just sent a close-up photo of my ${cropName(crop)} (the latest farmer photo). ` +
+    "What is wrong with it, how serious is it, what should I do and on which day, given the weather? " +
+    `Answer in ${LANGUAGE_NAMES[language]}, including the headline, actions and SMS text.`
+  );
+}
+
+const SEVERITY_BY_STATUS: Record<ReportStatus, Severity> = {
+  good: "none",
+  watch: "medium",
+  action_needed: "high",
+};
+
+/** Turn a finished farm analysis into the Diagnose screen's answer. */
+export function analysisToDiagnosis(analysis: Analysis, weather: Weather): DiagnoseResponse {
+  const report = analysis.report;
+  if (!report) throw new Error(analysis.error ?? "The analysis did not produce a report");
+  const problem =
+    report.sections.find(
+      (s) => (s.topic === "pests_diseases" || s.topic === "crop_health") && s.status !== "good",
+    ) ?? report.sections.find((s) => s.topic === "crop_health");
+  const first = report.actions[0];
+  return {
+    issue_found: report.overall_status !== "good",
+    diagnosis: problem?.title ?? report.headline,
+    confidence: "medium",
+    severity: SEVERITY_BY_STATUS[report.overall_status] ?? "medium",
+    needs_better_photo: false,
+    action: first?.action ?? report.answer ?? report.summary,
+    best_day_to_act: first?.when ?? "",
+    weather_reasoning: first?.why ?? report.summary,
+    farmer_message: report.sms_text || report.headline,
+    weather,
+    farm_id: analysis.farm_id,
+    analysis_id: analysis.id,
+  };
+}
+
+async function liveDiagnose(input: AnalyseInput & { farmId: string }): Promise<DiagnoseResponse> {
+  const today = new Date().toISOString().slice(0, 10);
+  await api.uploadFile(
+    input.farmId,
+    input.image,
+    "diagnose.jpg",
+    `Photo of ${cropName(input.crop)} for diagnosis`,
+    today,
+  );
+  const started = await api.startAnalysis(
+    input.farmId,
+    diagnoseQuestion(input.crop, input.language),
+  );
+  const [analysis, weather] = await Promise.all([
+    waitForAnalysis(input.farmId, started.id),
+    liveWeather(input.lat, input.lon, input.placeName).catch(() =>
+      mockWeather(input.lat, input.lon),
+    ),
+  ]);
+  if (analysis.status !== "completed") throw new Error(analysis.error ?? "The analysis failed");
+  return analysisToDiagnosis(analysis, weather);
 }
 
 export async function diagnoseCrop(input: AnalyseInput): Promise<ApiResult<DiagnoseResponse>> {
-  const data = await live(
-    (baseUrl) =>
-      requestJson(`${baseUrl}/api/diagnose`, { method: "POST", body: toFormData(input) }),
-    isDiagnoseResponse,
-  );
-  if (data) return { data, demo: false };
+  if (input.farmId && canGoLive()) {
+    // Live errors are shown to the signed-in farmer rather than hidden behind demo data.
+    return { data: await liveDiagnose({ ...input, farmId: input.farmId }), demo: false };
+  }
   await mockDelay();
   return { data: mockDiagnose(input), demo: true };
 }
 
+// ---------- Field view (demo only) ----------
+
 export async function analyseDroneImage(input: AnalyseInput): Promise<ApiResult<DroneResponse>> {
-  const data = await live(
-    (baseUrl) => requestJson(`${baseUrl}/api/drone`, { method: "POST", body: toFormData(input) }),
-    isDroneResponse,
-  );
-  if (data) return { data, demo: false };
   await mockDelay();
   return { data: mockDrone(input), demo: true };
-}
-
-export async function getWeather(lat: number, lon: number): Promise<ApiResult<Weather>> {
-  const data = await live(
-    (baseUrl) => requestJson(`${baseUrl}/api/weather?lat=${lat}&lon=${lon}`),
-    isWeather,
-  );
-  if (data) return { data, demo: false };
-  return { data: mockWeather(lat, lon), demo: true };
 }

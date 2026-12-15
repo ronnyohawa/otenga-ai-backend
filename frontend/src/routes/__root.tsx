@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { AppShell } from "../components/AppShell";
 import { LanguageProvider } from "../i18n/LanguageContext";
+import { AuthProvider } from "../lib/auth";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -136,9 +137,11 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <LanguageProvider>
-        <AppShell>
-          <Outlet />
-        </AppShell>
+        <AuthProvider>
+          <AppShell>
+            <Outlet />
+          </AppShell>
+        </AuthProvider>
       </LanguageProvider>
     </QueryClientProvider>
   );

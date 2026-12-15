@@ -7,6 +7,7 @@ import {
   CloudSun,
   LayoutGrid,
   ScanSearch,
+  Sprout,
   Sun,
 } from "lucide-react";
 
@@ -90,6 +91,12 @@ function Index() {
                   {t("landing.ctaDrone")}
                 </Link>
               </Button>
+              <Button asChild size="xl" variant="outline">
+                <Link to="/farms">
+                  <Sprout aria-hidden="true" />
+                  {t("landing.ctaFarms")}
+                </Link>
+              </Button>
             </div>
           </div>
 
@@ -111,7 +118,10 @@ function Index() {
                   }
                 >
                   <span className="max-w-full truncate">{t(labelKey)}</span>
-                  <Icon className={best ? "size-7 text-gold" : "size-7 text-sky"} aria-hidden="true" />
+                  <Icon
+                    className={best ? "size-7 text-gold" : "size-7 text-sky"}
+                    aria-hidden="true"
+                  />
                 </li>
               ))}
             </ul>

@@ -1,6 +1,15 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { CalendarCheck, Camera, ListChecks, RotateCcw, ScanSearch } from "lucide-react";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  CalendarCheck,
+  Camera,
+  FileText,
+  ListChecks,
+  LogIn,
+  RotateCcw,
+  ScanSearch,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { CropPicker } from "@/components/CropPicker";
 import { DemoBadge } from "@/components/DemoBadge";
@@ -12,9 +21,12 @@ import { PhotoPicker } from "@/components/PhotoPicker";
 import { StatusPill, type Tone } from "@/components/StatusPill";
 import { StepCard } from "@/components/StepCard";
 import { Button } from "@/components/ui/button";
+import { selectClass } from "@/components/Field";
 import { WeatherStrip } from "@/components/WeatherStrip";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { diagnoseCrop, type ApiResult, type DiagnoseResponse, type Severity } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { api, errorMessage } from "@/lib/backend";
 import type { CropId } from "@/lib/crops";
 import { compressImage } from "@/lib/image";
 import { findActionDayIndex } from "@/lib/weather";
@@ -44,7 +56,7 @@ export const Route = createFileRoute("/diagnose")({
 type View =
   | { kind: "form" }
   | { kind: "loading" }
-  | { kind: "error" }
+  | { kind: "error"; message: string | null }
   | { kind: "result"; result: ApiResult<DiagnoseResponse> };
 
 const SEVERITY_TONE: Record<Severity, Tone> = {
@@ -60,6 +72,20 @@ function DiagnosePage() {
   const [crop, setCrop] = useState<CropId | null>(null);
   const [location, setLocation] = useState<FarmLocation | null>(null);
   const [view, setView] = useState<View>({ kind: "form" });
+  const { user } = useAuth();
+  const farms = useQuery({ queryKey: ["farms"], queryFn: api.farms, enabled: user !== null });
+  const [farmId, setFarmId] = useState<string>("");
+  const farm = farms.data?.find((f) => f.id === farmId);
+  const live = user !== null && (farms.data?.length ?? 0) > 0;
+
+  // Signed-in farmers diagnose against one of their farms; default to the first.
+  useEffect(() => {
+    const first = farms.data?.[0];
+    if (!farmId && first) setFarmId(first.id);
+  }, [farms.data, farmId]);
+  useEffect(() => {
+    if (farm) setLocation({ lat: farm.latitude, lon: farm.longitude, county: farm.location_name });
+  }, [farm]);
 
   const ready = photo !== null && crop !== null && location !== null;
 
@@ -79,10 +105,11 @@ function DiagnosePage() {
         lat: location.lat,
         lon: location.lon,
         language,
+        ...(live && farm ? { farmId: farm.id, placeName: farm.location_name ?? farm.name } : {}),
       });
       show({ kind: "result", result });
-    } catch {
-      show({ kind: "error" });
+    } catch (error) {
+      show({ kind: "error", message: live ? errorMessage(error) : null });
     }
   }
 
@@ -94,10 +121,15 @@ function DiagnosePage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
-      {view.kind === "loading" ? <EagleLoader text={t("diagnose.loading")} /> : null}
+      {view.kind === "loading" ? (
+        <EagleLoader text={live ? t("diagnose.loadingLive") : t("diagnose.loading")} />
+      ) : null}
 
       {view.kind === "error" ? (
-        <ErrorCard message={t("common.errorPhoto")} onRetry={() => show({ kind: "form" })} />
+        <ErrorCard
+          message={view.message ?? t("common.errorPhoto")}
+          onRetry={() => show({ kind: "form" })}
+        />
       ) : null}
 
       {view.kind === "form" ? (
@@ -121,9 +153,38 @@ function DiagnosePage() {
             <StepCard number={2} title={t("crop.title")}>
               <CropPicker value={crop} onChange={setCrop} />
             </StepCard>
-            <StepCard number={3} title={t("location.title")}>
-              <LocationPicker id="farm-county" value={location} onChange={setLocation} />
-            </StepCard>
+            {live ? (
+              <StepCard number={3} title={t("diagnose.whichFarm")}>
+                <select
+                  aria-label={t("diagnose.whichFarm")}
+                  value={farmId}
+                  onChange={(e) => setFarmId(e.target.value)}
+                  className={selectClass}
+                >
+                  {farms.data?.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                      {f.location_name ? ` · ${f.location_name}` : ""}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-2 text-base text-muted-foreground">{t("diagnose.liveHint")}</p>
+              </StepCard>
+            ) : (
+              <StepCard number={3} title={t("location.title")}>
+                <LocationPicker id="farm-county" value={location} onChange={setLocation} />
+                <p className="mt-3 flex flex-wrap items-center gap-2 text-base text-muted-foreground">
+                  {user ? t("diagnose.addFarmForLive") : t("diagnose.signInForLive")}
+                  <Link
+                    to={user ? "/farms" : "/login"}
+                    className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline"
+                  >
+                    <LogIn className="size-4" aria-hidden="true" />
+                    {user ? t("farm.add") : t("auth.signIn")}
+                  </Link>
+                </p>
+              </StepCard>
+            )}
           </div>
 
           <div className="mt-6">
@@ -228,6 +289,18 @@ function DiagnoseResult({
       />
 
       <FarmerMessage text={data.farmer_message} />
+
+      {data.analysis_id && data.farm_id ? (
+        <Button asChild size="xl" className="w-full">
+          <Link
+            to="/analysis/$farmId/$analysisId"
+            params={{ farmId: data.farm_id, analysisId: data.analysis_id }}
+          >
+            <FileText aria-hidden="true" />
+            {t("diagnose.fullReport")}
+          </Link>
+        </Button>
+      ) : null}
 
       <Button type="button" size="xl" variant="outline" className="w-full" onClick={onReset}>
         <RotateCcw aria-hidden="true" />

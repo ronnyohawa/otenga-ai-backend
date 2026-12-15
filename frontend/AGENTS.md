@@ -32,8 +32,9 @@ use the editor.
 ## Project rules
 
 - Routing is TanStack Router file routes in `src/routes/` (the brief asked for React Router; this stack does not support it).
-- Every backend call goes through `src/lib/api.ts`, typed, with the base URL from `VITE_API_URL`. Why: one place decides between the live FastAPI service and demo data.
-- Each API function returns `{ data, demo }` and falls back to `src/lib/mockData.ts` when the URL is unset or the request fails; pages show `DemoBadge` when `demo` is true. Why: the pitch demo must never break.
+- Every backend call goes through `src/lib/backend.ts` (typed client for every endpoint, adds the login token, turns errors into `ApiError` with a readable message), with the base URL from `VITE_API_URL`. Why: one place talks to the FastAPI service.
+- The pitch screens (Diagnose, Field view, weather strip) call `src/lib/api.ts`, whose functions return `{ data, demo }` and fall back to `src/lib/mockData.ts` when the visitor is signed out, the URL is unset or the request fails; pages show `DemoBadge` when `demo` is true. Why: the pitch demo must never break. Signed-in screens (farms, reports, account) show the real error instead of demo data.
+- Screens that need a login wrap their content in `RequireAuth`; the session lives in `src/lib/auth.tsx`.
 - UI text lives in `src/i18n/` as flat keys: `en.ts` defines the keys, `sw.ts` and `luo.ts` must have every key. Read it with `useLanguage().t`. New Dholuo lines are the English text plus `// TODO: translate to Dholuo`.
 - Images are compressed with `compressImage` (`src/lib/image.ts`) before any upload. Why: saves farmers' mobile data.
 - Team-editable values (WhatsApp number, impact stats, team list) are constants marked `TODO(team)`.

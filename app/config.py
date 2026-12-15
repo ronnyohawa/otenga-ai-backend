@@ -12,7 +12,7 @@ class Settings(BaseSettings):
 
     port: int = 8000
     environment: Literal["development", "production", "test"] = "development"
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     # Database (SQLite by default; use postgresql+psycopg://... in production)
     database_url: str = "sqlite:///./otenga.db"

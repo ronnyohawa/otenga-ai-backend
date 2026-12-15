@@ -1,18 +1,26 @@
 import { Link } from "@tanstack/react-router";
-import { Globe, Home, Info, LayoutGrid, MessageCircle, ScanLine } from "lucide-react";
+import { Globe, Home, LayoutGrid, LogIn, ScanLine, Sprout, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useLanguage } from "@/i18n/LanguageContext";
 import { LANGUAGES, isLanguage } from "@/i18n/translate";
+import { useAuth } from "@/lib/auth";
 
 import { Logo } from "./Logo";
 
+// Bottom bar on phones (5 items) and the first part of the desktop menu.
 const NAV = [
   { to: "/", labelKey: "nav.home", icon: Home },
   { to: "/diagnose", labelKey: "nav.diagnose", icon: ScanLine },
+  { to: "/farms", labelKey: "nav.farms", icon: Sprout },
   { to: "/drone", labelKey: "nav.drone", icon: LayoutGrid },
-  { to: "/whatsapp", labelKey: "nav.whatsapp", icon: MessageCircle },
-  { to: "/about", labelKey: "nav.about", icon: Info },
+] as const;
+
+// Desktop menu and footer only.
+const MORE = [
+  { to: "/chat", labelKey: "nav.chat" },
+  { to: "/whatsapp", labelKey: "nav.whatsapp" },
+  { to: "/about", labelKey: "nav.about" },
 ] as const;
 
 function LanguageSelect() {
@@ -40,16 +48,24 @@ function LanguageSelect() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const accountItem = user
+    ? ({ to: "/account", labelKey: "nav.account", icon: UserRound } as const)
+    : ({ to: "/login", labelKey: "nav.signIn", icon: LogIn } as const);
+  const bottom = [...NAV, accountItem];
 
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 md:flex md:justify-between">
-          <Link to="/" className="min-w-0 rounded-lg focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-hidden">
+          <Link
+            to="/"
+            className="min-w-0 rounded-lg focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-hidden"
+          >
             <Logo />
           </Link>
           <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
-            {NAV.map(({ to, labelKey }) => (
+            {[...NAV, ...MORE, accountItem].map(({ to, labelKey }) => (
               <Link
                 key={to}
                 to={to}
@@ -68,6 +84,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="flex-1">{children}</main>
 
       <footer className="border-t border-border bg-card px-4 pt-6 pb-24 text-center text-sm text-muted-foreground md:pb-6">
+        <nav
+          aria-label="More"
+          className="mb-3 flex flex-wrap justify-center gap-x-4 gap-y-2 text-base md:hidden"
+        >
+          {MORE.map(({ to, labelKey }) => (
+            <Link
+              key={to}
+              to={to}
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
+              {t(labelKey)}
+            </Link>
+          ))}
+        </nav>
         {t("common.footer")}
       </footer>
 
@@ -75,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-card/95 backdrop-blur-md md:hidden"
       >
-        {NAV.map(({ to, labelKey, icon: Icon }) => (
+        {bottom.map(({ to, labelKey, icon: Icon }) => (
           <Link
             key={to}
             to={to}
