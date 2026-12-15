@@ -10,6 +10,7 @@ from app.config import get_settings
 from app.database import init_db
 from app.http import UpstreamError, close_client
 from app.routes.auth import router as auth_router
+from app.routes.alerts import router as alerts_router
 from app.routes.analyses import ai_router
 from app.routes.analyses import router as analyses_router
 from app.routes.chat import router as chat_router
@@ -43,12 +44,22 @@ def _fail_interrupted_analyses() -> None:
 async def lifespan(_: FastAPI):
     init_db()
     _fail_interrupted_analyses()
+    scheduler = None
+    s = get_settings()
+    if s.alerts_enabled and s.environment != "test":
+        import asyncio
+
+        from app.services.scheduler import daily_alerts_loop
+
+        scheduler = asyncio.create_task(daily_alerts_loop())
     yield
+    if scheduler:
+        scheduler.cancel()
     await close_client()
 
 
 settings = get_settings()
-app = FastAPI(title="Otenga AI Backend", version="0.6.0", lifespan=lifespan)
+app = FastAPI(title="Otenga AI Backend", version="0.7.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -91,3 +102,4 @@ app.include_router(ai_router)
 app.include_router(sms_router)
 app.include_router(predictions_router)
 app.include_router(predictions_public)
+app.include_router(alerts_router)

@@ -41,6 +41,7 @@ Interactive API docs: http://localhost:8000/docs
 | GET | `/api/farms/{id}/disease-risk` | Weather-based disease & pest risk, next 7 days | ✅ |
 | GET | `/api/farms/{id}/crop-recommendations` | Crops ranked for the farm's soil and climate (FAO EcoCrop) | ✅ |
 | * | `/api/farms/{id}/outbreaks`, `/api/outbreaks/nearby` | Farmer pest/disease reports, shared nearby (rounded locations) | ✅ |
+| GET | `/api/alerts`, `/api/farms/{id}/alerts/preview` | Daily alert feed; preview today's alerts without sending | ✅ |
 
 The full list with request/response examples is in the API reference doc and at `/docs`.
 
@@ -103,6 +104,15 @@ The model is set by `ANALYSIS_PROVIDER`:
 - **Crop recommendations:** each crop is scored 0–100 on season temperature, season rainfall and soil pH against FAO EcoCrop ranges (lowest wins), adjusted for texture and altitude, with the best planting month and the score if limed (`app/services/crops.py`).
 - The AI analysis includes all of these and returns `outlook`, `disease_alerts` and `crop_recommendations`.
 
+### Daily alerts
+
+Every morning at `ALERTS_HOUR` (default 07:00 `Africa/Nairobi`) the server checks each farm's forecast for
+high disease/pest risk, heavy rain (≥30 mm/day), heat (≥35 °C), frost (≤2 °C) and dry spells (<5 mm in 7 days,
+rain-fed farms), saves new alerts and sends **one SMS per farm** with them. The same event is not repeated within
+7 days; farmers can turn SMS alerts off (`sms_alerts_enabled`). The run happens once per day even with several
+server processes; a cron job can also call `POST /api/alerts/run` with header `X-Alerts-Token`.
+Thresholds are in `app/services/alerts.py`.
+
 ### SMS (Africa's Talking)
 
 When an analysis finishes, the farmer gets a short SMS version of it (if their account has a
@@ -152,6 +162,9 @@ app/
   services/crops.py    Crop suitability model (FAO EcoCrop)
   services/outbreaks.py Outbreak reports: nearby search, neighbour SMS alerts
   routes/predictions.py Disease risk, crop recommendations, outbreak endpoints
+  routes/alerts.py     Alert feed, preview, run trigger
+  services/alerts.py   Daily alert checks + SMS digest
+  services/scheduler.py Runs the daily check inside the server
   data/ecocrop_crops.json  Crop requirements for 36 crops
   ai/             Analysis: data gathering, imagery, model providers, report schema
   http.py         Shared HTTP client, cache, upstream errors

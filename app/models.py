@@ -29,6 +29,8 @@ class User(Base):
     # SMS: E.164 number like +254712345678; analyses are texted here when sms_enabled
     phone_number: Mapped[str | None] = mapped_column(String(20))
     sms_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # Daily weather/disease alerts by SMS (alerts always appear in the app)
+    sms_alerts_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
 
 
 class Farm(Base):
@@ -221,3 +223,39 @@ class OutbreakReport(Base):
     longitude: Mapped[float] = mapped_column(Float)
     observed_on: Mapped[date] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class FarmAlert(Base):
+    """A warning raised by the daily check (high disease risk, heavy rain, heat...), shown in the app and texted."""
+
+    __tablename__ = "farm_alerts"
+    __table_args__ = (Index("ix_farm_alerts_farm_key", "farm_id", "key", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(ForeignKey("farms.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))  # disease | pest | heavy_rain | heat | frost | dry_spell
+    key: Mapped[str] = mapped_column(String(120))  # identifies the event, so it is only alerted once
+    severity: Mapped[str] = mapped_column(String(10))  # medium | high
+    title: Mapped[str] = mapped_column(String(200))
+    message: Mapped[str] = mapped_column(Text)
+    starts_on: Mapped[date | None] = mapped_column(Date)
+    ends_on: Mapped[date | None] = mapped_column(Date)
+    sms_message_id: Mapped[str | None] = mapped_column(ForeignKey("sms_messages.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AlertRun(Base):
+    """One daily alert check. run_date is unique so two server processes can't both run the same day."""
+
+    __tablename__ = "alert_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    run_date: Mapped[str] = mapped_column(String(40), unique=True)  # YYYY-MM-DD, or YYYY-MM-DD/forced-<id>
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    farms_checked: Mapped[int] = mapped_column(Integer, default=0)
+    alerts_created: Mapped[int] = mapped_column(Integer, default=0)
+    sms_sent: Mapped[int] = mapped_column(Integer, default=0)
+    sms_failed: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)

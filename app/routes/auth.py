@@ -55,6 +55,7 @@ class UserOut(BaseModel):
     full_name: str
     phone_number: str | None = None
     sms_enabled: bool = True
+    sms_alerts_enabled: bool = True
     created_at: datetime
 
     @field_serializer("created_at")
@@ -114,6 +115,7 @@ class UpdateMeRequest(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=200)
     phone_number: str | None = Field(default=None, description="Send null or \"\" to remove it")
     sms_enabled: bool | None = Field(default=None, description="Receive analysis results by SMS")
+    sms_alerts_enabled: bool | None = Field(default=None, description="Receive daily weather/disease alerts by SMS")
 
     @field_validator("phone_number")
     @classmethod
@@ -127,8 +129,9 @@ def update_me(body: UpdateMeRequest, user: CurrentUser, db: DB) -> User:
     changes = body.model_dump(exclude_unset=True)
     if "full_name" in changes and changes["full_name"] is None:
         raise HTTPException(422, "full_name cannot be null")
-    if changes.get("sms_enabled") is None:
-        changes.pop("sms_enabled", None)
+    for flag in ("sms_enabled", "sms_alerts_enabled"):
+        if flag in changes and changes[flag] is None:
+            changes.pop(flag)
     for key, value in changes.items():
         setattr(user, key, value.strip() if key == "full_name" else value)
     db.commit()

@@ -55,6 +55,13 @@ class Settings(BaseSettings):
     outbreak_sms_alerts: bool = False
     outbreak_alert_radius_km: float = 20
 
+    # Daily alerts: check every farm's forecast each morning and text new warnings
+    alerts_enabled: bool = True
+    alerts_hour: int = 7  # local hour to run the daily check
+    alerts_timezone: str = "Africa/Nairobi"
+    alerts_max_sms_per_run: int = 500  # safety cap on paid SMS per daily run
+    alerts_run_token: str | None = None  # lets a cron job trigger a run: POST /api/alerts/run
+
     @model_validator(mode="after")
     def _require_real_secret_in_production(self) -> "Settings":
         if self.environment == "production" and (
