@@ -73,10 +73,15 @@ class UpstreamError(Exception):
         self.timeout = timeout
 
 
-async def fetch(provider: str, url: str, params: dict[str, Any] | None = None) -> httpx.Response:
+async def fetch(
+    provider: str, url: str, params: dict[str, Any] | None = None, timeout: float | None = None
+) -> httpx.Response:
     """GET a URL, raising UpstreamError on network errors and non-2xx responses."""
     try:
-        res = await get_client().get(url, params=params)
+        if timeout is None:
+            res = await get_client().get(url, params=params)
+        else:
+            res = await get_client().get(url, params=params, timeout=timeout)
     except httpx.TimeoutException as err:
         raise UpstreamError(provider, "timed out", timeout=True) from err
     except httpx.HTTPError as err:

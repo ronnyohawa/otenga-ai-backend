@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.security import get_current_user
-from app.services import nasa_power, weather
+from app.services import nasa_power, outlook, weather
 
 router = APIRouter(prefix="/api/climate", tags=["climate"], dependencies=[Depends(get_current_user)])
 
@@ -52,3 +52,9 @@ async def history(
     if (end - start).days + 1 > HISTORY_MAX_DAYS:
         raise HTTPException(422, f"Date range can be at most {HISTORY_MAX_DAYS} days")
     return await nasa_power.daily_history(lat, lon, start, end)
+
+
+@router.get("/outlook")
+async def climate_outlook(lat: Lat, lon: Lon) -> dict:
+    """Seasonal forecast (next 6 months), climate trend since 1981, and climate change projection to the 2040s."""
+    return await outlook.outlook(lat, lon)

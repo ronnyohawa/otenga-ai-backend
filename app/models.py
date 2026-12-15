@@ -187,6 +187,7 @@ class SmsMessage(Base):
     farm_id: Mapped[str | None] = mapped_column(ForeignKey("farms.id", ondelete="SET NULL"))
     analysis_id: Mapped[str | None] = mapped_column(ForeignKey("analyses.id", ondelete="SET NULL"), index=True)
     to: Mapped[str] = mapped_column(String(20))
+    topic: Mapped[str | None] = mapped_column(String(100), index=True)  # e.g. "analysis", "outbreak:fall_armyworm"
     body: Mapped[str] = mapped_column(Text)
     segments: Mapped[int] = mapped_column(Integer)
     # queued -> sent -> delivered, or failed at any point
@@ -197,3 +198,26 @@ class SmsMessage(Base):
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class OutbreakReport(Base):
+    """A pest or disease a farmer has seen on their farm, shared (approximately located) with neighbours."""
+
+    __tablename__ = "outbreak_reports"
+    __table_args__ = (Index("ix_outbreaks_location_time", "latitude", "longitude", "observed_on"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    farm_id: Mapped[str] = mapped_column(ForeignKey("farms.id", ondelete="CASCADE"), index=True)
+    crop: Mapped[str] = mapped_column(String(100))
+    category: Mapped[str] = mapped_column(String(20))  # pest | disease | other
+    problem: Mapped[str] = mapped_column(String(200))  # e.g. "Fall armyworm" or a known id like fall_armyworm
+    problem_id: Mapped[str | None] = mapped_column(String(50))  # matches a disease-risk rule id when known
+    severity: Mapped[str] = mapped_column(String(10))  # low | medium | high
+    affected_pct: Mapped[float | None] = mapped_column(Float)
+    notes: Mapped[str | None] = mapped_column(Text)
+    photo_file_id: Mapped[str | None] = mapped_column(ForeignKey("farm_files.id", ondelete="SET NULL"))
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    observed_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

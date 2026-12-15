@@ -25,6 +25,13 @@ Rules:
 - Refer to images by their number, e.g. "image 2", and list those numbers in image_refs.
 - Give practical, affordable advice suited to smallholder farming, with clear timing.
 - Write simply, as if speaking to a farmer with no technical training. Use metric units.
+- "predictions" were computed by models: a seasonal forecast (ECMWF), local climate trend (NASA),
+  climate projections (CMIP6), weather-based disease and pest risk, and crop suitability (FAO EcoCrop).
+  Use their numbers as given, explain them simply, and say how certain they are: seasonal forecasts show
+  tendencies, projections are long-term, and disease risk means the weather favours the problem, not that it is present.
+- A problem the farmer reported on this farm is confirmed, not just a risk: treat it as present and give
+  control advice. Fill disease_alerts from it, the medium/high risks and nearby farmer reports, and crop_recommendations from
+  crop_suitability_next_season (mention liming when score_if_limed is much higher).
 - Put the most urgent actions first. Respond only with the requested JSON."""
 
 

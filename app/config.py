@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     sms_send_analysis: bool = True  # text the farmer automatically when an analysis finishes
     sms_callback_token: str | None = None  # secret in the delivery-report URL
 
+    # Outbreak alerts: SMS nearby farmers growing the same crop when someone reports a problem.
+    # Off by default because every alert is a paid SMS.
+    outbreak_sms_alerts: bool = False
+    outbreak_alert_radius_km: float = 20
+
     @model_validator(mode="after")
     def _require_real_secret_in_production(self) -> "Settings":
         if self.environment == "production" and (

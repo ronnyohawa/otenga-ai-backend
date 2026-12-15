@@ -8,8 +8,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai.imagery import FarmImage, photo_for_model, satellite_images
-from app.models import Crop, Farm, FarmFile, Reading, SoilTest
-from app.services import nasa_power, soil, storage, weather
+from app.models import Crop, Farm, FarmFile, OutbreakReport, Reading, SoilTest
+from app.services import crop_advice, disease, nasa_power, outbreaks, outlook, soil, storage, weather
 
 MAX_PHOTOS = 3
 
@@ -52,6 +52,18 @@ def _history_summary(h: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def next_planting(db: Session, farm_id: str, today) -> "date":
+    """Plan the next crop for the month after the current crops' expected harvest (or now if none)."""
+    from datetime import date as _date
+
+    harvests = [c.expected_harvest_on for c in db.scalars(select(Crop).where(
+        Crop.farm_id == farm_id, Crop.status == "growing")) if c.expected_harvest_on]
+    if not harvests or max(harvests) <= today:
+        return today
+    last = max(harvests)
+    return _date(last.year + (last.month // 12), last.month % 12 + 1, 1)
+
+
 async def gather(db: Session, farm: Farm) -> tuple[dict[str, Any], list[FarmImage], list[str]]:
     """Return (facts, images, data_gaps)."""
     lat, lon = farm.latitude, farm.longitude
@@ -66,14 +78,20 @@ async def gather(db: Session, farm: Farm) -> tuple[dict[str, Any], list[FarmImag
         nasa_power.daily_history(lat, lon, today - timedelta(days=90), today - timedelta(days=1)),
         soil.properties(lat, lon),
         satellite_images(lat, lon, farm.boundary, size_km=12),
+        outlook.seasonal(lat, lon),
+        outlook.trend(lat, lon),
+        outlook.projection(lat, lon),
+        crop_advice.for_farm(db, farm, next_planting(db, farm.id, today), limit=8),
         return_exceptions=True,
     )
     names = ["current weather", "weather forecast", "soil moisture", "air quality",
-             "climate history", "soil map", "satellite imagery"]
+             "climate history", "soil map", "satellite imagery", "seasonal forecast", "climate trend",
+             "climate projection", "crop suitability"]
     for name, r in zip(names, results):
         if isinstance(r, Exception):
             gaps.append(f"{name} unavailable ({r})")
-    cur, fc, soil_now, aq, hist, soil_map, sat = (None if isinstance(r, Exception) else r for r in results)
+    cur, fc, soil_now, aq, hist, soil_map, sat, seas, trend, proj, crop_recs = (
+        None if isinstance(r, Exception) else r for r in results)
 
     facts: dict[str, Any] = {
         "today": today.isoformat(),
@@ -116,6 +134,47 @@ async def gather(db: Session, farm: Farm) -> tuple[dict[str, Any], list[FarmImag
     if aq:
         facts["air_quality"] = {"us_aqi": aq["us_aqi"], "category": aq["us_aqi_category"],
                                 "pm2_5": aq["pollutants_ugm3"]["pm2_5"]}
+
+    predictions: dict[str, Any] = {}
+    if seas:
+        predictions["seasonal_forecast_next_months"] = [
+            {k: m[k] for k in ("month", "rain_mm", "rain_normal_mm", "rain_outlook", "temp_anomaly_c", "temp_outlook")}
+            for m in seas["months"]]
+    if trend:
+        predictions["climate_trend_since_1981"] = {k: trend[k] for k in (
+            "period", "temp_trend_c_per_decade", "rain_trend_mm_per_decade", "temp_c", "annual_rain_mm")}
+    if proj:
+        predictions["climate_projection_2040s"] = {k: proj[k] for k in (
+            "baseline", "future", "scenario", "temp_change_c", "rain_change_pct")}
+    if crop_recs:
+        predictions["crop_suitability_next_season"] = {
+            "planting_month": crop_recs["planting_month"],
+            "soil_ph_used": crop_recs["inputs"]["soil_ph"], "soil_ph_source": crop_recs["inputs"]["soil_ph_source"],
+            "top_crops": [{k: c[k] for k in ("crop", "score", "rating", "type", "best_planting_month",
+                                             "score_if_limed", "notes")} for c in crop_recs["recommendations"]],
+            "soil_advice": crop_recs["soil_advice"],
+        }
+    own = db.scalars(select(OutbreakReport).where(
+        OutbreakReport.farm_id == farm.id, OutbreakReport.observed_on >= today - timedelta(days=60))
+        .order_by(OutbreakReport.observed_on.desc())).all()
+    if own:
+        predictions["problems_reported_on_this_farm_last_60_days"] = [
+            {"crop": o.crop, "problem": o.problem, "severity": o.severity, "affected_pct": o.affected_pct,
+             "observed_on": o.observed_on, "notes": o.notes} for o in own]
+    crop_names = [c.crop for c in crops]
+    if crop_names:
+        near = outbreaks.nearby(db, lat, lon, radius_km=30, days=30, exclude_farm_id=farm.id)
+        try:
+            risk = await disease.risks(lat, lon, crop_names, near)
+            predictions["disease_pest_risk_next_7_days"] = [
+                {k: r[k] for k in ("name", "type", "crops", "risk", "favourable_days", "nearby_reports", "advice")}
+                for r in risk["risks"] if r["risk"] != "low"]
+            predictions["low_risk_checked"] = [r["name"] for r in risk["risks"] if r["risk"] == "low"]
+        except Exception as err:
+            gaps.append(f"disease risk unavailable ({err})")
+        if near:
+            predictions["farmer_outbreak_reports_within_30km"] = outbreaks.summarize(near)
+    facts["predictions"] = predictions
 
     tests = db.scalars(select(SoilTest).where(SoilTest.farm_id == farm.id)
                        .order_by(SoilTest.sampled_on.desc()).limit(3)).all()

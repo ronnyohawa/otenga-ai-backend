@@ -29,7 +29,7 @@ async def send_for_analysis(db: Session, analysis: Analysis, to: str | None = No
     if not number:
         raise sms.SmsError("No phone number: add one to the account first")
     text = compose(farm, analysis.report or {})
-    msg = SmsMessage(user_id=owner.id, farm_id=farm.id, analysis_id=analysis.id, to=number, body=text,
+    msg = SmsMessage(user_id=owner.id, farm_id=farm.id, analysis_id=analysis.id, to=number, topic="analysis", body=text,
                      segments=sms.segments(text), status="queued")
     db.add(msg)
     db.commit()

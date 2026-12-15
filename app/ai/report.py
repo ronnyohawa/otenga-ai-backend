@@ -5,7 +5,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Status = Literal["good", "watch", "action_needed"]
-Topic = Literal["weather", "water", "soil", "crop_health", "pests_diseases", "air_quality", "other"]
+Topic = Literal["weather", "water", "soil", "crop_health", "pests_diseases", "climate_outlook", "crop_planning",
+                "air_quality", "other"]
 
 
 class ReportSection(BaseModel):
@@ -29,6 +30,21 @@ class ReportRisk(BaseModel):
     timeframe: str
 
 
+class DiseaseAlert(BaseModel):
+    name: str = Field(description="Disease or pest name")
+    crop: str
+    risk: Literal["low", "medium", "high"]
+    when: str = Field(description="When conditions are favourable, e.g. '17-21 December'")
+    advice: str = Field(description="What to do now, in one or two sentences")
+
+
+class CropRecommendation(BaseModel):
+    crop: str
+    suitability: Literal["very suitable", "suitable", "marginal", "not suitable"]
+    when_to_plant: str = Field(description="Best planting time, or 'any time' / 'long-term investment' for perennials")
+    why: str = Field(description="One sentence with the deciding numbers (soil pH, rain, temperature)")
+
+
 class FarmReport(BaseModel):
     headline: str = Field(description="One sentence: the most important thing for the farmer right now")
     overall_status: Status
@@ -37,6 +53,15 @@ class FarmReport(BaseModel):
     sections: list[ReportSection]
     actions: list[ReportAction]
     risks: list[ReportRisk]
+    outlook: str = Field(
+        default="",
+        description="2-4 sentences on the season ahead (seasonal forecast) and the long-term climate trend and "
+                    "projection, and what they mean for this farm",
+    )
+    disease_alerts: list[DiseaseAlert] = Field(
+        default_factory=list, description="Diseases and pests with medium or high predicted risk, most serious first")
+    crop_recommendations: list[CropRecommendation] = Field(
+        default_factory=list, description="Up to 5 crops to consider next season, best first, from the crop suitability results")
     data_gaps: list[str] = Field(description="Missing data that would make this analysis better")
     sms_text: str = Field(
         default="",

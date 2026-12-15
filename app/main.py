@@ -16,6 +16,8 @@ from app.routes.chat import router as chat_router
 from app.routes.farm_data import ingest_router
 from app.routes.farm_data import router as farm_data_router
 from app.routes.farms import router as farms_router
+from app.routes.predictions import public as predictions_public
+from app.routes.predictions import router as predictions_router
 from app.routes.sms import router as sms_router
 from app.routes.soil import router as soil_router
 from app.routes.climate import router as climate_router
@@ -46,7 +48,7 @@ async def lifespan(_: FastAPI):
 
 
 settings = get_settings()
-app = FastAPI(title="Otenga AI Backend", version="0.5.0", lifespan=lifespan)
+app = FastAPI(title="Otenga AI Backend", version="0.6.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -87,3 +89,5 @@ app.include_router(ingest_router)
 app.include_router(analyses_router)
 app.include_router(ai_router)
 app.include_router(sms_router)
+app.include_router(predictions_router)
+app.include_router(predictions_public)

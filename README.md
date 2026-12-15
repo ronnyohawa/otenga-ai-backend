@@ -37,6 +37,10 @@ Interactive API docs: http://localhost:8000/docs
 | GET | `/api/ai/status` | Whether the AI analysis model is ready | ✅ |
 | POST | `/api/farms/{id}/analyses/{id}/sms` | Text an analysis to the farmer (or resend) | ✅ |
 | GET | `/api/sms/messages`, `/api/sms/status` | SMS history; whether SMS is set up | ✅ |
+| GET | `/api/climate/outlook` | 6-month seasonal forecast, climate trend since 1981, 2040s projection | ✅ |
+| GET | `/api/farms/{id}/disease-risk` | Weather-based disease & pest risk, next 7 days | ✅ |
+| GET | `/api/farms/{id}/crop-recommendations` | Crops ranked for the farm's soil and climate (FAO EcoCrop) | ✅ |
+| * | `/api/farms/{id}/outbreaks`, `/api/outbreaks/nearby` | Farmer pest/disease reports, shared nearby (rounded locations) | ✅ |
 
 The full list with request/response examples is in the API reference doc and at `/docs`.
 
@@ -75,6 +79,9 @@ All free, no API key needed:
 | Historical climate (1981→) | [NASA POWER](https://power.larc.nasa.gov) | Open data; attribution requested |
 | Satellite imagery | [NASA GIBS](https://earthdata.nasa.gov/gibs) | Open data; attribution requested |
 | Soil properties (250 m maps) | [ISRIC SoilGrids](https://soilgrids.org) via its WCS map service | CC BY 4.0 |
+| Seasonal forecast (6 months) | [ECMWF SEAS5 via Open-Meteo](https://open-meteo.com/en/docs/seasonal-forecast-api) | CC BY 4.0 |
+| Climate projections (to 2049) | [CMIP6 HighResMIP via Open-Meteo](https://open-meteo.com/en/docs/climate-api) | CC BY 4.0; credit CMIP6 |
+| Crop requirements (36 crops) | [FAO EcoCrop](https://gaez.fao.org/pages/ecocrop), via [OpenCLIM/ecocrop](https://github.com/OpenCLIM/ecocrop) (`app/data/ecocrop_crops.json`) | Open Government Licence v3 |
 
 Responses are cached in memory (weather 10–30 min, history 24 h, imagery 6 h) to stay within provider limits.
 
@@ -88,6 +95,13 @@ are saved and returned with the report.
 The model is set by `ANALYSIS_PROVIDER`:
 - `claude` (default): Claude via `ANTHROPIC_API_KEY`.
 - `ollama`: a self-hosted open model such as Qwen3-VL served by [Ollama](https://ollama.com), e.g. on a GPU server.
+
+### Predictions
+
+- **Climate outlook:** ECMWF seasonal forecast (rain/temperature vs normal), local trend since 1981 (NASA POWER), and change to the 2040s from 3 CMIP6 models.
+- **Disease & pest risk:** the hourly 7-day forecast is checked against published weather conditions for late blight (Hutton criteria), grey leaf spot, northern leaf blight, fall armyworm, coffee leaf rust, yellow rust and bean anthracnose (`app/services/disease.py`). Nearby farmer reports raise the risk.
+- **Crop recommendations:** each crop is scored 0–100 on season temperature, season rainfall and soil pH against FAO EcoCrop ranges (lowest wins), adjusted for texture and altitude, with the best planting month and the score if limed (`app/services/crops.py`).
+- The AI analysis includes all of these and returns `outlook`, `disease_alerts` and `crop_recommendations`.
 
 ### SMS (Africa's Talking)
 
@@ -133,6 +147,12 @@ app/
   routes/analyses.py   AI farm analysis
   routes/sms.py        SMS history, status, delivery reports
   services/sms.py      Africa's Talking client, phone numbers, SMS text clean-up
+  services/outlook.py  Seasonal forecast, climate trend, climate projections
+  services/disease.py  Weather-based disease/pest risk rules
+  services/crops.py    Crop suitability model (FAO EcoCrop)
+  services/outbreaks.py Outbreak reports: nearby search, neighbour SMS alerts
+  routes/predictions.py Disease risk, crop recommendations, outbreak endpoints
+  data/ecocrop_crops.json  Crop requirements for 36 crops
   ai/             Analysis: data gathering, imagery, model providers, report schema
   http.py         Shared HTTP client, cache, upstream errors
 tests/            pytest tests
