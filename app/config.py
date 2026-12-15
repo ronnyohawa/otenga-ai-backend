@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     claude_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     claude_max_tokens: int = 16000
 
+    # Climate data (Open-Meteo's free API is non-commercial; set a key to use the paid API)
+    open_meteo_api_key: str | None = None
+
     @model_validator(mode="after")
     def _require_real_secret_in_production(self) -> "Settings":
         if self.environment == "production" and (
