@@ -12,9 +12,13 @@ class Settings(BaseSettings):
 
     port: int = 8000
     environment: Literal["development", "production", "test"] = "development"
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3000,http://localhost:5173"
+    # Optional regex for extra allowed origins, e.g. Vercel preview URLs:
+    # ^https://otenga-[a-z0-9-]+\.vercel\.app$
+    cors_origin_regex: str | None = None
 
-    # Database (SQLite by default; use postgresql+psycopg://... in production)
+    # Database (SQLite by default). A Postgres URL from Render, Neon or Supabase also works:
+    # postgres:// and postgresql:// are switched to the psycopg 3 driver automatically.
     database_url: str = "sqlite:///./otenga.db"
 
     # Auth
@@ -61,6 +65,14 @@ class Settings(BaseSettings):
     alerts_timezone: str = "Africa/Nairobi"
     alerts_max_sms_per_run: int = 500  # safety cap on paid SMS per daily run
     alerts_run_token: str | None = None  # lets a cron job trigger a run: POST /api/alerts/run
+
+    @model_validator(mode="after")
+    def _use_psycopg_driver(self) -> "Settings":
+        url = self.database_url
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                self.database_url = "postgresql+psycopg://" + url[len(prefix):]
+        return self
 
     @model_validator(mode="after")
     def _require_real_secret_in_production(self) -> "Settings":

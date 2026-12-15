@@ -1,0 +1,49 @@
+# Render Blueprint: the Otenga AI backend (FastAPI) and its Postgres database.
+# Render → New → Blueprint → pick this repo. Secrets marked `sync: false` are asked for on creation.
+# The frontend is deployed separately on Vercel (see DEPLOY.md).
+services:
+  - type: web
+    name: otenga-api
+    runtime: python
+    # "starter" or above: needed for the disk (uploaded photos) and so the server never sleeps
+    # (the daily 7 am SMS alerts run inside it). On "free" remove the disk block below;
+    # uploads are then lost on every redeploy and the service sleeps when idle.
+    plan: starter
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips=*
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: otenga-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: otenga-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: STORAGE_DIR
+        value: /data/storage
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: AT_USERNAME
+        sync: false
+      - key: AT_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false # your Vercel URL, e.g. https://otenga-ai.vercel.app
+      - key: CORS_ORIGIN_REGEX
+        value: ^https://otenga-[a-z0-9-]+\.vercel\.app$
+
+databases:
+  - name: otenga-db
+    # "free" expires after 30 days; switch to a paid plan (e.g. basic-256mb) to keep the data.
+    plan: free
+    region: frankfurt
+    databaseName: otenga
+    user: otenga

@@ -14,6 +14,16 @@ uvicorn app.main:app --reload   # http://localhost:8000
 
 Interactive API docs: http://localhost:8000/docs
 
+## Frontend
+
+The farmer web app lives in [`frontend/`](frontend/README.md) (React, TanStack Start, Tailwind; English, Kiswahili,
+Dholuo). It covers sign-in, farms, the farm dashboard (weather, alerts, disease risk, satellite, crops and soil,
+records and sensors, outlook and outbreaks), AI reports with SMS, chat and account settings.
+
+```bash
+cd frontend && npm install && echo "VITE_API_URL=http://localhost:8000" > .env.local && npm run dev -- --port 5173
+```
+
 ## Endpoints
 
 | Method | Path | Description | Login |

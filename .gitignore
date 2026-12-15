@@ -24,3 +24,10 @@ build/
 
 # Uploaded files and analysis images
 storage/
+
+# Local editor/agent settings
+.claude/
+
+# The frontend uses bun.lock (Lovable); npm installs locally create this
+frontend/package-lock.json
+demo-video/
