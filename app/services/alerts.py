@@ -125,11 +125,19 @@ async def candidates(db: Session, farm: Farm) -> list[Candidate]:
                 r["type"], f"{r['type']}:{r['id']}", "high",
                 f"{r['name']} risk high on {crops}",
                 f"The weather {when} strongly favours {r['name'].lower()} on your {crops}. {r['advice']}",
-                f"{r['name']} risk HIGH on {crops} {when}: {r['advice'].split(';')[0].split('.')[0]}.",
+                f"{r['name']} risk HIGH on {crops} {when}: {first_step(r['advice'])}.",
                 dates[0] if dates else None, dates[-1] if dates else None))
     order = {"high": 0, "medium": 1}
     out.sort(key=lambda c: order.get(c.severity, 2))
     return out
+
+
+def first_step(advice: str) -> str:
+    """The first instruction of a piece of advice, for SMS: drops '(e.g. ...)' asides before cutting at ';' or '.'."""
+    import re
+
+    text = re.sub(r"\s*\((?:e\.g\.|i\.e\.)[^)]*\)", "", advice)
+    return re.split(r"[;.]", text, maxsplit=1)[0].strip()
 
 
 def already_alerted(db: Session, farm_id: str, key: str) -> bool:

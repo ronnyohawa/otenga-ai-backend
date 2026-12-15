@@ -163,3 +163,9 @@ def test_scheduler_next_run():
     tz = ZoneInfo("Africa/Nairobi")
     assert scheduler.seconds_until_next_run(datetime(2026, 12, 15, 6, 0, tzinfo=tz), 7) == 3600
     assert scheduler.seconds_until_next_run(datetime(2026, 12, 15, 8, 0, tzinfo=tz), 7) == 23 * 3600
+
+
+def test_first_step_keeps_whole_sentence():
+    late_blight = next(r for r in disease.RULES if r.id == "late_blight").advice
+    assert alerts.first_step(late_blight) == "Spray a protective fungicide before the wet spell"
+    assert alerts.first_step("Check leaves; spray if found.") == "Check leaves"
