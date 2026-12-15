@@ -1,11 +1,17 @@
+import os
 from typing import Any
 
 import anthropic
 
 from app.config import SYSTEM_PROMPT, get_settings
 
-# Reads ANTHROPIC_API_KEY (or an `ant auth login` profile) from the environment.
-client = anthropic.AsyncAnthropic()
+_key = get_settings().anthropic_api_key
+# Use the key from .env when set; otherwise the SDK reads the environment.
+client = anthropic.AsyncAnthropic(api_key=_key) if _key else anthropic.AsyncAnthropic()
+
+
+def is_configured() -> bool:
+    return bool(_key or os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
 def chat_params(messages: list[dict[str, Any]], system: str | None = None) -> dict[str, Any]:

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60 * 24  # 1 day
 
     # Claude
+    anthropic_api_key: str | None = None
     claude_model: str = "claude-opus-5-5"
     claude_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     claude_max_tokens: int = 16000

@@ -58,3 +58,9 @@ def test_me_without_or_bad_token(client):
     assert client.get("/api/auth/me").status_code == 401
     bad = {"Authorization": "Bearer not.a.token"}
     assert client.get("/api/auth/me", headers=bad).status_code == 401
+
+
+def test_created_at_is_utc_everywhere(client):
+    token = register(client).json()["access_token"]
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).json()
+    assert me["created_at"].endswith("Z")

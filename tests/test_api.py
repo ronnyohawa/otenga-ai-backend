@@ -21,3 +21,11 @@ def test_chat_requires_last_message_from_user(client, auth_headers):
         headers=auth_headers,
     )
     assert r.status_code == 422
+
+
+def test_chat_without_ai_key_returns_503(client, auth_headers, monkeypatch):
+    monkeypatch.setattr("app.routes.chat.is_configured", lambda: False)
+    r = client.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]}, headers=auth_headers)
+    assert r.status_code == 503
+    r = client.post("/api/chat/stream", json={"messages": [{"role": "user", "content": "hi"}]}, headers=auth_headers)
+    assert r.status_code == 503

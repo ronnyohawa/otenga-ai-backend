@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_serializer, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -40,6 +40,13 @@ class UserOut(BaseModel):
     email: EmailStr
     full_name: str
     created_at: datetime
+
+    @field_serializer("created_at")
+    def _utc(self, v: datetime) -> str:
+        # SQLite drops timezone info; all stored times are UTC.
+        if v.tzinfo is None:
+            v = v.replace(tzinfo=timezone.utc)
+        return v.isoformat().replace("+00:00", "Z")
 
 
 class AuthResponse(BaseModel):
