@@ -146,33 +146,80 @@ async def trend(lat: float, lon: float) -> dict[str, Any]:
     return result
 
 
-async def projection(lat: float, lon: float) -> dict[str, Any]:
-    """Expected change from 1995-2014 to the 2040s, across several climate models."""
-    key = _key(lat, lon)
-    if (hit := _projection_cache.get(key)) is not None:
-        return hit
+PROJECTION_GRID_DEG = 0.25  # ~28 km, about the climate models' own resolution (20-51 km)
+PROJECTION_DISK_TTL_DAYS = 180
+
+
+def _projection_cell(lat: float, lon: float) -> tuple[float, float]:
+    snap = lambda v: round(round(v / PROJECTION_GRID_DEG) * PROJECTION_GRID_DEG, 2)  # noqa: E731
+    return snap(lat), snap(lon)
+
+
+def _disk_cache_path(cell: tuple[float, float]):
+    from pathlib import Path
+
+    from app.config import get_settings
+
+    return Path(get_settings().storage_dir) / "cache" / "projections" / f"{cell[0]}_{cell[1]}.json"
+
+
+def _read_disk_cache(cell: tuple[float, float]) -> dict[str, Any] | None:
+    import json
+
+    path = _disk_cache_path(cell)
+    try:
+        saved = json.loads(path.read_text())
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(saved["saved_at"])
+        return saved["data"] if age.days < PROJECTION_DISK_TTL_DAYS else None
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _write_disk_cache(cell: tuple[float, float], data: dict[str, Any]) -> None:
+    import json
+
+    path = _disk_cache_path(cell)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"saved_at": datetime.now(timezone.utc).isoformat(), "data": data}))
+    except OSError:
+        pass  # caching is best effort
+
+
+async def _climate_period(lat: float, lon: float, y0: int, y1: int) -> dict[str, Any]:
     res = await fetch("Open-Meteo", "https://climate-api.open-meteo.com/v1/climate", {
-        "latitude": lat, "longitude": lon, "start_date": f"{BASELINE[0]}-01-01", "end_date": f"{FUTURE[1]}-12-31",
+        "latitude": lat, "longitude": lon, "start_date": f"{y0}-01-01", "end_date": f"{y1}-12-31",
         "models": ",".join(PROJECTION_MODELS), "daily": "temperature_2m_mean,temperature_2m_max,precipitation_sum",
     }, timeout=90)
-    d = res.json()["daily"]
-    years = [int(t[:4]) for t in d["time"]]
+    return res.json()["daily"]
 
-    def period_stats(model: str, y0: int, y1: int) -> dict[str, float] | None:
-        idx = [i for i, y in enumerate(years) if y0 <= y <= y1]
-        tm = [d[f"temperature_2m_mean_{model}"][i] for i in idx if d[f"temperature_2m_mean_{model}"][i] is not None]
-        tx = [d[f"temperature_2m_max_{model}"][i] for i in idx if d[f"temperature_2m_max_{model}"][i] is not None]
-        pr = [d[f"precipitation_sum_{model}"][i] for i in idx if d[f"precipitation_sum_{model}"][i] is not None]
-        n_years = y1 - y0 + 1
+
+async def projection(lat: float, lon: float) -> dict[str, Any]:
+    """Expected change from 1995-2014 to the 2040s, across several climate models.
+
+    Open-Meteo counts long requests as many calls, so this downloads only the two periods it
+    needs, shares results within a ~28 km grid cell, and keeps them on disk for 180 days.
+    """
+    cell = _projection_cell(lat, lon)
+    if (hit := _projection_cache.get(cell)) is not None:
+        return hit
+    if (hit := _read_disk_cache(cell)) is not None:
+        _projection_cache.set(cell, hit)
+        return hit
+    base_d, fut_d = await asyncio.gather(_climate_period(*cell, *BASELINE), _climate_period(*cell, *FUTURE))
+
+    def stats(d: dict[str, Any], model: str, n_years: int) -> dict[str, float] | None:
+        tm = [v for v in d.get(f"temperature_2m_mean_{model}", []) if v is not None]
+        tx = [v for v in d.get(f"temperature_2m_max_{model}", []) if v is not None]
+        pr = [v for v in d.get(f"precipitation_sum_{model}", []) if v is not None]
         if not tm or not pr:
             return None
         return {"temp": mean(tm), "rain": sum(pr) / n_years, "hot_days": sum(1 for v in tx if v >= 30) / n_years}
 
     per_model = []
     for model in PROJECTION_MODELS:
-        if f"temperature_2m_mean_{model}" not in d:
-            continue
-        base, fut = period_stats(model, *BASELINE), period_stats(model, *FUTURE)
+        base = stats(base_d, model, BASELINE[1] - BASELINE[0] + 1)
+        fut = stats(fut_d, model, FUTURE[1] - FUTURE[0] + 1)
         if not base or not fut:
             continue
         per_model.append({
@@ -189,14 +236,16 @@ async def projection(lat: float, lon: float) -> dict[str, Any]:
         "baseline": f"{BASELINE[0]}-{BASELINE[1]}",
         "future": f"{FUTURE[0]}-{FUTURE[1]}",
         "scenario": "high emissions (close to RCP8.5)",
+        "grid_cell": {"latitude": cell[0], "longitude": cell[1], "size_km": 28},
         "temp_change_c": {"average": round(mean(temps), 1), "low": min(temps), "high": max(temps)},
         "rain_change_pct": {"average": round(mean(rains)), "low": min(rains), "high": max(rains)} if rains else None,
         "models": per_model,
-        "note": "Projections from several climate models; the spread shows the uncertainty. Use as a guide "
-                "for long-term planning (e.g. tree crops, varieties), not for this season.",
+        "note": "Projections from several climate models for the ~28 km area around the farm; the spread shows the "
+                "uncertainty. Use as a guide for long-term planning (e.g. tree crops, varieties), not for this season.",
         "source": PROJECTION_SOURCE,
     }
-    _projection_cache.set(key, result)
+    _projection_cache.set(cell, result)
+    _write_disk_cache(cell, result)
     return result
 
 

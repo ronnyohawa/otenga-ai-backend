@@ -124,6 +124,9 @@ def test_soil_notes():
 
 # ---------- outlook ----------
 
+CLIMATE_CALLS = []
+
+
 def outlook_handler(request: httpx.Request) -> httpx.Response:
     url = str(request.url)
     if "seasonal-api" in url:
@@ -140,8 +143,10 @@ def outlook_handler(request: httpx.Request) -> httpx.Response:
         r = {f"{y}13": 3.0 for y in range(1981, 2026)}
         return httpx.Response(200, json={"properties": {"parameter": {"T2M": t, "PRECTOTCORR": r}}})
     if "climate-api" in url:
+        CLIMATE_CALLS.append(url)
+        y0, y1 = int(request.url.params["start_date"][:4]), int(request.url.params["end_date"][:4])
         times, tm, tx, pr = [], [], [], []
-        for y in list(range(1995, 2015)) + list(range(2040, 2050)):
+        for y in range(y0, y1 + 1):
             times.append(f"{y}-06-01")
             fut = y >= 2040
             tm.append(19.5 if fut else 18.0)
@@ -168,6 +173,20 @@ def test_outlook_endpoint(client, auth_headers):
     proj = body["climate_projection"]
     assert proj["temp_change_c"]["average"] == 1.5 and proj["rain_change_pct"]["average"] == 10
     assert proj["models"][0]["hot_days_per_year"]["future"] == 1.0
+
+
+def test_projection_downloads_only_needed_years_and_caches_on_disk(monkeypatch, tmp_path):
+    monkeypatch.setattr(get_settings(), "storage_dir", str(tmp_path))
+    CLIMATE_CALLS.clear()
+    use(outlook_handler)
+    first = asyncio.run(outlook.projection(1.02, 35.0))
+    periods = sorted((httpx.URL(u).params["start_date"][:4], httpx.URL(u).params["end_date"][:4]) for u in CLIMATE_CALLS)
+    assert periods == [("1995", "2014"), ("2040", "2049")]  # not the 25 unused years in between
+    assert first["grid_cell"] == {"latitude": 1.0, "longitude": 35.0, "size_km": 28}
+    outlook._projection_cache.clear()  # e.g. a server restart
+    asyncio.run(outlook.projection(1.05, 35.1))  # a nearby farm in the same grid cell
+    assert len(CLIMATE_CALLS) == 2  # served from the disk cache
+    assert (tmp_path / "cache" / "projections" / "1.0_35.0.json").exists()
 
 
 def test_crop_recommendations_endpoint(client, auth_headers, farm):
