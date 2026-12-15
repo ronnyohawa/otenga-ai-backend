@@ -11,7 +11,7 @@ const ChatBody = z.object({
       }),
     )
     .min(1)
-    .refine((m) => m[m.length - 1].role === "user", "Last message must be from the user"),
+    .refine((m) => m.at(-1)?.role === "user", "Last message must be from the user"),
   system: z.string().max(20_000).optional(),
 });
 
