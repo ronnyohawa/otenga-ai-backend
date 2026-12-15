@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     # ^https://otenga-[a-z0-9-]+\.vercel\.app$
     cors_origin_regex: str | None = None
 
-    # Database (SQLite by default). A Postgres URL from Railway, Neon or Supabase also works:
+    # Database (SQLite by default). A Postgres URL from Render, Neon or Supabase also works:
     # postgres:// and postgresql:// are switched to the psycopg 3 driver automatically.
     database_url: str = "sqlite:///./otenga.db"
 
