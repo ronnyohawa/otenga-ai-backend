@@ -10,22 +10,42 @@ from app.config import get_settings
 from app.database import init_db
 from app.http import UpstreamError, close_client
 from app.routes.auth import router as auth_router
+from app.routes.analyses import ai_router
+from app.routes.analyses import router as analyses_router
 from app.routes.chat import router as chat_router
+from app.routes.farm_data import ingest_router
+from app.routes.farm_data import router as farm_data_router
+from app.routes.farms import router as farms_router
+from app.routes.soil import router as soil_router
 from app.routes.climate import router as climate_router
 from app.routes.satellite import router as satellite_router
 
 logging.basicConfig(level=logging.INFO)
 
 
+def _fail_interrupted_analyses() -> None:
+    """Analyses that were running when the server stopped will never finish."""
+    from sqlalchemy import update
+
+    from app.database import SessionLocal
+    from app.models import Analysis
+
+    with SessionLocal() as db:
+        db.execute(update(Analysis).where(Analysis.status.in_(["pending", "running"]))
+                   .values(status="failed", error="Interrupted by a server restart; please run it again"))
+        db.commit()
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    _fail_interrupted_analyses()
     yield
     await close_client()
 
 
 settings = get_settings()
-app = FastAPI(title="Otenga AI Backend", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="Otenga AI Backend", version="0.4.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -59,3 +79,9 @@ app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(climate_router)
 app.include_router(satellite_router)
+app.include_router(soil_router)
+app.include_router(farms_router)
+app.include_router(farm_data_router)
+app.include_router(ingest_router)
+app.include_router(analyses_router)
+app.include_router(ai_router)

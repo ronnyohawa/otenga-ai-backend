@@ -31,6 +31,16 @@ class Settings(BaseSettings):
     # Climate data (Open-Meteo's free API is non-commercial; set a key to use the paid API)
     open_meteo_api_key: str | None = None
 
+    # Farm file uploads
+    storage_dir: str = "./storage"
+    max_upload_mb: int = 10
+
+    # AI farm analysis: "ollama" runs an open model (default Qwen3-VL); "claude" uses Anthropic
+    analysis_provider: Literal["ollama", "claude"] = "ollama"
+    ollama_base_url: str = "http://localhost:11434"
+    analysis_model: str = "qwen3-vl:4b"
+    analysis_timeout_s: int = 600
+
     @model_validator(mode="after")
     def _require_real_secret_in_production(self) -> "Settings":
         if self.environment == "production" and (

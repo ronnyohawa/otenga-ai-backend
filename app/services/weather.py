@@ -196,3 +196,50 @@ async def air_quality(lat: float, lon: float) -> dict[str, Any]:
     }
     _aq_cache.set(key, result)
     return result
+
+
+_soil_cache = TTLCache(ttl=30 * 60)
+
+SOIL_CURRENT = (
+    "soil_temperature_0cm,soil_temperature_6cm,soil_temperature_18cm,"
+    "soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm,"
+    "soil_moisture_9_to_27cm,soil_moisture_27_to_81cm"
+)
+
+
+async def soil_conditions(lat: float, lon: float) -> dict[str, Any]:
+    """Modelled soil moisture/temperature now, plus evapotranspiration and rain for 7 days."""
+    key = _key(lat, lon)
+    if (hit := _soil_cache.get(key)) is not None:
+        return hit
+    base, auth = _base("api")
+    res = await fetch(
+        "Open-Meteo",
+        f"{base}/forecast",
+        {"latitude": lat, "longitude": lon, "current": SOIL_CURRENT,
+         "daily": "et0_fao_evapotranspiration,precipitation_sum", "forecast_days": 7,
+         "timezone": "auto", **auth},
+    )
+    data = res.json()
+    c, d = data.get("current", {}), data.get("daily", {})
+    et0 = [v for v in d.get("et0_fao_evapotranspiration", []) if v is not None]
+    rain = [v for v in d.get("precipitation_sum", []) if v is not None]
+    result = {
+        "location": _location(data),
+        "time": c.get("time"),
+        "soil_temperature_c": {"0cm": c.get("soil_temperature_0cm"), "6cm": c.get("soil_temperature_6cm"),
+                               "18cm": c.get("soil_temperature_18cm")},
+        "soil_moisture_m3_m3": {
+            "0-1cm": c.get("soil_moisture_0_to_1cm"), "1-3cm": c.get("soil_moisture_1_to_3cm"),
+            "3-9cm": c.get("soil_moisture_3_to_9cm"), "9-27cm": c.get("soil_moisture_9_to_27cm"),
+            "27-81cm": c.get("soil_moisture_27_to_81cm"),
+        },
+        "next_7_days": {
+            "evapotranspiration_mm": round(sum(et0), 1) if et0 else None,
+            "rain_mm": round(sum(rain), 1) if rain else None,
+            "water_balance_mm": round(sum(rain) - sum(et0), 1) if et0 and rain else None,
+        },
+        "source": SOURCE,
+    }
+    _soil_cache.set(key, result)
+    return result

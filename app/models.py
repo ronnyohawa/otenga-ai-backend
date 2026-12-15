@@ -1,8 +1,9 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from typing import Any
 
-from sqlalchemy import Boolean, DateTime, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -11,12 +12,162 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _uuid() -> str:
+    return str(uuid.uuid4())
+
+
 class User(Base):
     __tablename__ = "users"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     full_name: Mapped[str] = mapped_column(String(200))
     password_hash: Mapped[str] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Farm(Base):
+    __tablename__ = "farms"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    area_ha: Mapped[float | None] = mapped_column(Float)
+    location_name: Mapped[str | None] = mapped_column(String(200))
+    # Optional field outline as a GeoJSON Polygon
+    boundary: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    irrigation: Mapped[str | None] = mapped_column(String(50))  # none | drip | sprinkler | furrow | other
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+    crops: Mapped[list["Crop"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
+    soil_tests: Mapped[list["SoilTest"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
+    readings: Mapped[list["Reading"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
+    files: Mapped[list["FarmFile"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
+    devices: Mapped[list["Device"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
+    analyses: Mapped[list["Analysis"]] = relationship(back_populates="farm", cascade="all, delete-orphan")
+
+
+class Crop(Base):
+    """A crop planted (or planned) on a farm."""
+
+    __tablename__ = "crops"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(ForeignKey("farms.id", ondelete="CASCADE"), index=True)
+    crop: Mapped[str] = mapped_column(String(100))
+    variety: Mapped[str | None] = mapped_column(String(100))
+    area_ha: Mapped[float | None] = mapped_column(Float)
+    planted_on: Mapped[date | None] = mapped_column(Date)
+    expected_harvest_on: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="growing")  # planned|growing|harvested|failed
+    yield_kg: Mapped[float | None] = mapped_column(Float)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    farm: Mapped[Farm] = relationship(back_populates="crops")
+
+
+class SoilTest(Base):
+    """Results of a soil sample, e.g. from a lab or a test kit."""
+
+    __tablename__ = "soil_tests"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(ForeignKey("farms.id", ondelete="CASCADE"), index=True)
+    sampled_on: Mapped[date] = mapped_column(Date)
+    depth_cm: Mapped[int | None] = mapped_column(Integer)
+    ph: Mapped[float | None] = mapped_column(Float)
+    organic_carbon_pct: Mapped[float | None] = mapped_column(Float)
+    nitrogen_pct: Mapped[float | None] = mapped_column(Float)
+    phosphorus_ppm: Mapped[float | None] = mapped_column(Float)
+    potassium_ppm: Mapped[float | None] = mapped_column(Float)
+    cec_cmol_kg: Mapped[float | None] = mapped_column(Float)
+    ec_ds_m: Mapped[float | None] = mapped_column(Float)
+    texture: Mapped[str | None] = mapped_column(String(50))
+    lab: Mapped[str | None] = mapped_column(String(200))
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    farm: Mapped[Farm] = relationship(back_populates="soil_tests")
+
+
+class Reading(Base):
+    """One measurement at a point in time: entered by hand, imported from CSV, or sent by a sensor."""
+
+    __tablename__ = "readings"
+    __table_args__ = (Index("ix_readings_farm_metric_time", "farm_id", "metric", "recorded_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(ForeignKey("farms.id", ondelete="CASCADE"))
+    metric: Mapped[str] = mapped_column(String(50))
+    value: Mapped[float] = mapped_column(Float)
+    unit: Mapped[str | None] = mapped_column(String(20))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source: Mapped[str] = mapped_column(String(20), default="manual")  # manual | csv | sensor
+    device_id: Mapped[str | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    farm: Mapped[Farm] = relationship(back_populates="readings")
+
+
+class FarmFile(Base):
+    """A file the farmer uploaded: crop photos, documents, CSV exports."""
+
+    __tablename__ = "farm_files"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(ForeignKey("farms.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # photo | document | data
+    filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    storage_path: Mapped[str] = mapped_column(String(500))
+    caption: Mapped[str | None] = mapped_column(Text)
+    taken_on: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    farm: Mapped[Farm] = relationship(back_populates="files")
+
+
+class Device(Base):
+    """A sensor or gateway allowed to send readings for one farm."""
+
+    __tablename__ = "devices"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(ForeignKey("farms.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    device_type: Mapped[str | None] = mapped_column(String(100))
+    key_prefix: Mapped[str] = mapped_column(String(16), index=True)
+    key_hash: Mapped[str] = mapped_column(String(255))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    farm: Mapped[Farm] = relationship(back_populates="devices")
+
+
+class Analysis(Base):
+    """An AI-generated farm report."""
+
+    __tablename__ = "analyses"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(ForeignKey("farms.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending|running|completed|failed
+    question: Mapped[str | None] = mapped_column(Text)
+    provider: Mapped[str | None] = mapped_column(String(50))
+    model: Mapped[str | None] = mapped_column(String(100))
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    images: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
+    inputs: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    farm: Mapped[Farm] = relationship(back_populates="analyses")

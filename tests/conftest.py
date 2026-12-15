@@ -5,6 +5,8 @@ import tempfile
 _db_dir = tempfile.mkdtemp()
 os.environ["DATABASE_URL"] = f"sqlite:///{_db_dir}/test.db"
 os.environ["ENVIRONMENT"] = "test"
+os.environ["STORAGE_DIR"] = f"{_db_dir}/storage"
+os.environ["ANALYSIS_PROVIDER"] = "ollama"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -27,3 +29,23 @@ def auth_headers(client):
         json={"email": "amina@example.com", "full_name": "Amina", "password": "secret123"},
     )
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+@pytest.fixture()
+def other_headers(client):
+    r = client.post(
+        "/api/auth/register",
+        json={"email": "other@example.com", "full_name": "Other", "password": "secret123"},
+    )
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+@pytest.fixture()
+def farm(client, auth_headers):
+    r = client.post("/api/farms", headers=auth_headers, json={
+        "name": "Test Shamba", "latitude": 1.02, "longitude": 35.0, "area_ha": 2.5,
+        "boundary": {"type": "Polygon", "coordinates": [[[34.998, 1.018], [35.002, 1.018], [35.002, 1.022],
+                                                         [34.998, 1.022], [34.998, 1.018]]]},
+    })
+    assert r.status_code == 201, r.text
+    return r.json()

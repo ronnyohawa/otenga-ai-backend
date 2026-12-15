@@ -21,3 +21,6 @@ build/
 # Local databases
 *.db
 *.sqlite3
+
+# Uploaded files and analysis images
+storage/
